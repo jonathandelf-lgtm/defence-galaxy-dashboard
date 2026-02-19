@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DAPM-DASH · Defence Acquisition Portfolio Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:       #05080f;
+  --surface:  #0b1120;
+  --panel:    #0f1929;
+  --border:   #1a2d4a;
+  --accent:   #00c8ff;
+  --accent2:  #ff6b35;
+  --green:    #00e676;
+  --amber:    #ffb300;
+  --red:      #ff3d57;
+  --text:     #c8d8f0;
+  --muted:    #4a6a8a;
+  --white:    #e8f4ff;
+  --grid:     rgba(0,200,255,0.04);
+  --glow:     rgba(0,200,255,0.15);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'IBM Plex Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Scanline overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 999; pointer-events: none;
+  background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+}
+
+/* Grid background */
+body::after {
+  content: '';
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ── TOP BAR ── */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px;
+  height: 56px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 100;
+  box-shadow: 0 2px 20px rgba(0,0,0,0.6);
+}
+
+.brand {
+  display: flex; align-items: center; gap: 12px;
+}
+
+.brand-badge {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, #00c8ff 0%, #0066cc 100%);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  display: flex; align-items: center; justify-content: center;
+  animation: pulse-badge 3s ease-in-out infinite;
+}
+
+@keyframes pulse-badge {
+  0%,100% { filter: drop-shadow(0 0 4px rgba(0,200,255,0.4)); }
+  50% { filter: drop-shadow(0 0 12px rgba(0,200,255,0.9)); }
+}
+
+.brand-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 18px; font-weight: 700; letter-spacing: 3px;
+  color: var(--white);
+}
+
+.brand-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px; color: var(--accent); letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.topbar-right {
+  display: flex; align-items: center; gap: 20px;
+}
+
+.classification {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px; letter-spacing: 3px; font-weight: 500;
+  color: var(--red);
+  border: 1px solid var(--red);
+  padding: 3px 10px;
+  animation: blink-class 4s ease-in-out infinite;
+}
+
+@keyframes blink-class {
+  0%,90%,100% { opacity: 1; }
+  95% { opacity: 0.4; }
+}
+
+.live-indicator {
+  display: flex; align-items: center; gap: 6px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px; color: var(--green); letter-spacing: 2px;
+}
+
+.live-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  animation: live-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,230,118,0.5); }
+  50% { opacity: 0.8; box-shadow: 0 0 0 5px rgba(0,230,118,0); }
+}
+
+.timestamp {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px; color: var(--muted);
+}
+
+/* ── NAV TABS ── */
+.nav {
+  display: flex; gap: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+}
+
+.nav-tab {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 12px; font-weight: 600; letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 10px 20px;
+  color: var(--muted);
+  cursor: pointer; border: none; background: none;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+}
+
+.nav-tab:hover { color: var(--text); }
+.nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── LAYOUT ── */
+.main {
+  padding: 20px 24px;
+  display: grid;
+  gap: 16px;
+}
+
+/* ── PANELS ── */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 16px 20px;
+  position: relative;
+  overflow: hidden;
+}
+
+.panel::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.5;
+}
+
+.panel-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 11px; font-weight: 600; letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 14px;
+  display: flex; align-items: center; gap: 8px;
+}
+
+.panel-title::before {
+  content: '▸';
+  font-size: 9px;
+}
+
+/* ── KPI ROW ── */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+
+.kpi {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.kpi:hover { border-color: var(--accent); }
+
+.kpi::after {
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+}
+
+.kpi.green::after { background: var(--green); }
+.kpi.amber::after { background: var(--amber); }
+.kpi.red::after   { background: var(--red); }
+.kpi.blue::after  { background: var(--accent); }
+
+.kpi-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px; letter-spacing: 2px; color: var(--muted);
+  text-transform: uppercase; margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 28px; font-weight: 700; color: var(--white);
+  line-height: 1;
+}
+
+.kpi-value.green { color: var(--green); }
+.kpi-value.amber { color: var(--amber); }
+.kpi-value.red   { color: var(--red); }
+
+.kpi-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px; color: var(--muted); margin-top: 4px;
+}
+
+/* ── GRID LAYOUTS ── */
+.grid-3-1 { display: grid; grid-template-columns: 3fr 1fr; gap: 16px; }
+.grid-2-1 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.grid-1-1 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-1-1-1 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+/* ── ENSEMBLE CHART SECTION ── */
+.chart-container {
+  position: relative; height: 280px;
+}
+
+.ensemble-legend {
+  display: flex; gap: 20px; margin-bottom: 12px; flex-wrap: wrap;
+}
+
+.leg-item {
+  display: flex; align-items: center; gap: 6px;
+  font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted);
+}
+
+.leg-swatch {
+  width: 24px; height: 3px; border-radius: 2px;
+}
+
+.leg-swatch.band { height: 10px; opacity: 0.3; }
+
+/* ── PROJECT HEAT MAP ── */
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.heat-cell {
+  padding: 10px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.heat-cell:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  z-index: 10;
+}
+
+.heat-cell.GREEN  { border-left: 3px solid var(--green);  background: rgba(0,230,118,0.06); }
+.heat-cell.AMBER  { border-left: 3px solid var(--amber);  background: rgba(255,179,0,0.06); }
+.heat-cell.RED    { border-left: 3px solid var(--red);    background: rgba(255,61,87,0.06); }
+
+.heat-cell.GREEN:hover  { background: rgba(0,230,118,0.12); }
+.heat-cell.AMBER:hover  { background: rgba(255,179,0,0.12); }
+.heat-cell.RED:hover    { background: rgba(255,61,87,0.12); }
+
+.heat-name {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 11px; font-weight: 600; color: var(--white);
+  letter-spacing: 1px; margin-bottom: 4px;
+}
+
+.heat-metrics {
+  display: flex; gap: 8px;
+}
+
+.heat-metric {
+  font-family: 'IBM Plex Mono', monospace; font-size: 9px;
+}
+
+.heat-metric span:first-child { color: var(--muted); }
+
+/* ── RISK REGISTER ── */
+.risk-row {
+  display: grid;
+  grid-template-columns: 1fr 80px 60px 60px 80px;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(26,45,74,0.5);
+  align-items: center;
+}
+
+.risk-row:last-child { border-bottom: none; }
+
+.risk-header {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px; color: var(--muted); letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.risk-title {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 11px; color: var(--text);
+}
+
+.risk-cat {
+  font-family: 'IBM Plex Mono', monospace; font-size: 9px;
+  color: var(--muted);
+}
+
+.risk-score {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 2px;
+  font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700;
+}
+
+.risk-score.High   { background: rgba(255,61,87,0.2);   color: var(--red); }
+.risk-score.Medium { background: rgba(255,179,0,0.2);   color: var(--amber); }
+.risk-score.Low    { background: rgba(0,230,118,0.2);   color: var(--green); }
+
+.trend-arrow { font-size: 12px; }
+.trend-arrow.INCREASING { color: var(--red); }
+.trend-arrow.DECREASING { color: var(--green); }
+.trend-arrow.STABLE     { color: var(--muted); }
+
+.quant-cost {
+  font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--amber);
+}
+
+/* ── ENSEMBLE BAND TABLE ── */
+.ensemble-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ensemble-table th {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px; letter-spacing: 2px; color: var(--muted);
+  text-transform: uppercase; padding: 6px 8px; text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.ensemble-table td {
+  padding: 8px 8px; vertical-align: middle;
+  border-bottom: 1px solid rgba(26,45,74,0.4);
+  font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+}
+
+.ensemble-table tr:hover td { background: rgba(0,200,255,0.03); }
+
+.rag-dot {
+  display: inline-block;
+  width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 6px;
+}
+
+.rag-dot.GREEN { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.rag-dot.AMBER { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.rag-dot.RED   { background: var(--red);   box-shadow: 0 0 6px var(--red); }
+
+.confidence-bar-wrap { width: 80px; }
+.confidence-bar {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent2) 100%);
+  position: relative;
+}
+
+/* ── PATTERN BADGE ── */
+.pattern-badge {
+  font-family: 'IBM Plex Mono', monospace; font-size: 8px;
+  letter-spacing: 1px; padding: 2px 6px;
+  border-radius: 1px; text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pattern-badge.CHRONIC_AMBER    { background: rgba(255,179,0,0.15); color: var(--amber); border: 1px solid rgba(255,179,0,0.3); }
+.pattern-badge.GRADUAL_DECLINE  { background: rgba(255,61,87,0.15);  color: var(--red);   border: 1px solid rgba(255,61,87,0.3); }
+.pattern-badge.STEADY_GREEN     { background: rgba(0,230,118,0.15); color: var(--green); border: 1px solid rgba(0,230,118,0.3); }
+.pattern-badge.VOLATILITY       { background: rgba(0,200,255,0.12); color: var(--accent);border: 1px solid rgba(0,200,255,0.3); }
+.pattern-badge.SUDDEN_SHOCK     { background: rgba(255,61,87,0.15);  color: var(--red);   border: 1px solid rgba(255,61,87,0.3); }
+.pattern-badge.RECOVERY         { background: rgba(0,230,118,0.15); color: var(--green); border: 1px solid rgba(0,230,118,0.3); }
+.pattern-badge.LATE_STAGE_SLIP  { background: rgba(255,179,0,0.15); color: var(--amber); border: 1px solid rgba(255,179,0,0.3); }
+.pattern-badge.CATASTROPHIC     { background: rgba(255,61,87,0.3);   color: #fff;         border: 1px solid var(--red); }
+
+/* ── ALERTS ── */
+.alert-item {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 10px 12px; margin-bottom: 8px;
+  border-left: 3px solid var(--amber);
+  background: rgba(255,179,0,0.05);
+}
+
+.alert-item.critical { border-left-color: var(--red); background: rgba(255,61,87,0.05); }
+.alert-item.advisory { border-left-color: var(--accent); background: rgba(0,200,255,0.04); }
+
+.alert-tier {
+  font-family: 'IBM Plex Mono', monospace; font-size: 8px;
+  letter-spacing: 2px; font-weight: 500; white-space: nowrap;
+  margin-top: 1px;
+}
+
+.alert-tier.WARNING  { color: var(--amber); }
+.alert-tier.CRITICAL { color: var(--red); }
+.alert-tier.ADVISORY { color: var(--accent); }
+
+.alert-msg { font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; color: var(--text); }
+.alert-proj { font-family: 'IBM Plex Mono', monospace; font-size: 9px; color: var(--muted); margin-top: 2px; }
+
+/* ── SUPPLIER HEALTH ── */
+.supplier-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid rgba(26,45,74,0.5);
+}
+
+.supplier-row:last-child { border-bottom: none; }
+
+.sup-name { font-family: 'IBM Plex Sans', sans-serif; font-size: 12px; color: var(--white); flex: 1; }
+.sup-type { font-family: 'IBM Plex Mono', monospace; font-size: 8px; color: var(--muted); }
+
+.health-bar-track {
+  width: 80px; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden;
+}
+
+.health-bar-fill {
+  height: 100%; border-radius: 3px; transition: width 0.6s ease;
+}
+
+.health-bar-fill.good   { background: var(--green); }
+.health-bar-fill.ok     { background: var(--amber); }
+.health-bar-fill.poor   { background: var(--red); }
+
+.health-score {
+  font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+  width: 28px; text-align: right;
+}
+
+/* ── OBJECTIVE BARS ── */
+.obj-item {
+  margin-bottom: 12px;
+}
+
+.obj-header {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.obj-title { font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; color: var(--text); }
+.obj-budget { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--accent); }
+
+.obj-bar-track {
+  height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; position: relative;
+}
+
+.obj-bar-fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent) 0%, #0066cc 100%);
+}
+
+.obj-confidence {
+  font-family: 'IBM Plex Mono', monospace; font-size: 9px; color: var(--muted);
+  margin-top: 3px;
+}
+
+/* ── MONTE CARLO MINI ── */
+.mc-section {
+  background: rgba(0,200,255,0.03);
+  border: 1px solid rgba(0,200,255,0.12);
+  padding: 14px; margin-top: 12px;
+}
+
+.mc-title {
+  font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: 2px;
+  color: var(--accent); text-transform: uppercase; margin-bottom: 10px;
+}
+
+.mc-bands {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+
+.mc-band {
+  text-align: center; padding: 8px;
+  border: 1px solid var(--border);
+}
+
+.mc-band-label {
+  font-family: 'IBM Plex Mono', monospace; font-size: 8px; letter-spacing: 2px;
+  color: var(--muted); text-transform: uppercase; margin-bottom: 4px;
+}
+
+.mc-band-value {
+  font-family: 'Rajdhani', sans-serif; font-size: 18px; font-weight: 700;
+}
+
+.mc-band.p50 .mc-band-value { color: var(--green); }
+.mc-band.p80 .mc-band-value { color: var(--amber); }
+.mc-band.p90 .mc-band-value { color: var(--red); }
+
+/* ── FOOTER ── */
+.footer {
+  margin-top: 24px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+}
+
+.footer-text {
+  font-family: 'IBM Plex Mono', monospace; font-size: 9px;
+  color: var(--muted); letter-spacing: 1px;
+}
+
+/* ── ANIMATIONS ── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.kpi { animation: fadeUp 0.4s ease both; }
+.kpi:nth-child(1) { animation-delay: 0.05s; }
+.kpi:nth-child(2) { animation-delay: 0.10s; }
+.kpi:nth-child(3) { animation-delay: 0.15s; }
+.kpi:nth-child(4) { animation-delay: 0.20s; }
+.kpi:nth-child(5) { animation-delay: 0.25s; }
+.kpi:nth-child(6) { animation-delay: 0.30s; }
+
+.panel { animation: fadeUp 0.5s ease both; animation-delay: 0.1s; }
+
+/* ── SECTION DIVIDER ── */
+.section-label {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 10px; font-weight: 600; letter-spacing: 4px;
+  text-transform: uppercase; color: var(--muted);
+  display: flex; align-items: center; gap: 12px;
+  margin: 4px 0;
+}
+
+.section-label::after {
+  content: '';
+  flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--border) 0%, transparent 100%);
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge"></div>
+    <div>
+      <div class="brand-name">DAPM-DASH</div>
+      <div class="brand-sub">Defence Acquisition Portfolio Monitor · v0.3 PROTOTYPE</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="classification">OFFICIAL-SENSITIVE</div>
+    <div class="live-indicator">
+      <div class="live-dot"></div>
+      LIVE
+    </div>
+    <div class="timestamp" id="ts">17 FEB 2026 · 14:24 UTC</div>
+  </div>
+</header>
+
+<!-- NAV -->
+<nav class="nav">
+  <button class="nav-tab active">Portfolio</button>
+  <button class="nav-tab">Ensemble Forecast</button>
+  <button class="nav-tab">Risk Intelligence</button>
+  <button class="nav-tab">Supplier Health</button>
+  <button class="nav-tab">Assurance</button>
+  <button class="nav-tab">Benefits</button>
+</nav>
+
+<!-- MAIN DASHBOARD -->
+<main class="main">
+
+  <!-- KPI ROW -->
+  <div class="kpi-row">
+    <div class="kpi blue">
+      <div class="kpi-label">Total Portfolio Value</div>
+      <div class="kpi-value">£25.6Bn</div>
+      <div class="kpi-sub">Across 100 projects · 6 objectives</div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-label">Projects GREEN</div>
+      <div class="kpi-value green">61</div>
+      <div class="kpi-sub">61% of portfolio</div>
+    </div>
+    <div class="kpi amber">
+      <div class="kpi-label">Projects AMBER</div>
+      <div class="kpi-value amber">25</div>
+      <div class="kpi-sub">25% · monitoring required</div>
+    </div>
+    <div class="kpi red">
+      <div class="kpi-label">Projects RED</div>
+      <div class="kpi-value red">14</div>
+      <div class="kpi-sub">14% · intervention required</div>
+    </div>
+    <div class="kpi amber">
+      <div class="kpi-label">Portfolio CPI Mean</div>
+      <div class="kpi-value amber">0.95</div>
+      <div class="kpi-sub">Cost perf. index · target ≥1.00</div>
+    </div>
+    <div class="kpi amber">
+      <div class="kpi-label">EAC P90 Overrun</div>
+      <div class="kpi-value amber">£27.6Bn</div>
+      <div class="kpi-sub">vs £25.6Bn baseline · +7.8%</div>
+    </div>
+  </div>
+
+  <!-- SECTION: ENSEMBLE FORECAST + OBJECTIVES -->
+  <div class="section-label">Ensemble Cost Forecast · Monte Carlo Simulation</div>
+  <div class="grid-3-1">
+
+    <!-- ENSEMBLE CHART -->
+    <div class="panel">
+      <div class="panel-title">Portfolio EAC Ensemble — 12-Month Outlook</div>
+      <div class="ensemble-legend">
+        <div class="leg-item"><div class="leg-swatch" style="background:#00e676"></div>P50 (Most Likely)</div>
+        <div class="leg-item"><div class="leg-swatch" style="background:#ffb300"></div>P80 (Adverse)</div>
+        <div class="leg-item"><div class="leg-swatch" style="background:#ff3d57"></div>P90 (Stress)</div>
+        <div class="leg-item"><div class="leg-swatch band" style="background:linear-gradient(90deg,#ffb300,#ff3d57)"></div>Uncertainty Band</div>
+        <div class="leg-item"><div class="leg-swatch" style="background:#00c8ff; opacity:0.6"></div>RAG Trend (Right)</div>
+      </div>
+      <div class="chart-container">
+        <canvas id="ensembleChart"></canvas>
+      </div>
+    </div>
+
+    <!-- STRATEGIC OBJECTIVES -->
+    <div class="panel">
+      <div class="panel-title">Strategic Objectives</div>
+
+      <div class="obj-item">
+        <div class="obj-header">
+          <span class="obj-title">Air Superiority 2030</span>
+          <span class="obj-budget">£7.35Bn</span>
+        </div>
+        <div class="obj-bar-track"><div class="obj-bar-fill" style="width:75%"></div></div>
+        <div class="obj-confidence">Benefit confidence: 75% · <span style="color:var(--amber)">AMBER</span></div>
+      </div>
+
+      <div class="obj-item">
+        <div class="obj-header">
+          <span class="obj-title">Naval Fleet Modernisation</span>
+          <span class="obj-budget">£9.04Bn</span>
+        </div>
+        <div class="obj-bar-track"><div class="obj-bar-fill" style="width:68%"></div></div>
+        <div class="obj-confidence">Benefit confidence: 68% · <span style="color:var(--amber)">AMBER</span></div>
+      </div>
+
+      <div class="obj-item">
+        <div class="obj-header">
+          <span class="obj-title">Cyber &amp; Info Warfare</span>
+          <span class="obj-budget">£1.80Bn</span>
+        </div>
+        <div class="obj-bar-track"><div class="obj-bar-fill" style="width:40%; background:linear-gradient(90deg,var(--red),#cc0022)"></div></div>
+        <div class="obj-confidence">Benefit confidence: 40% · <span style="color:var(--red)">RED</span></div>
+      </div>
+
+      <div class="obj-item">
+        <div class="obj-header">
+          <span class="obj-title">Land Warfare Modernisation</span>
+          <span class="obj-budget">£4.20Bn</span>
+        </div>
+        <div class="obj-bar-track"><div class="obj-bar-fill" style="width:62%"></div></div>
+        <div class="obj-confidence">Benefit confidence: 62% · <span style="color:var(--amber)">AMBER</span></div>
+      </div>
+
+      <div class="obj-item">
+        <div class="obj-header">
+          <span class="obj-title">Space &amp; ISR</span>
+          <span class="obj-budget">£2.49Bn</span>
+        </div>
+        <div class="obj-bar-track"><div class="obj-bar-fill" style="width:71%"></div></div>
+        <div class="obj-confidence">Benefit confidence: 71% · <span style="color:var(--amber)">AMBER</span></div>
+      </div>
+
+      <div class="obj-item">
+        <div class="obj-header">
+          <span class="obj-title">Enablers &amp; Infrastructure</span>
+          <span class="obj-budget">£0.72Bn</span>
+        </div>
+        <div class="obj-bar-track"><div class="obj-bar-fill" style="width:58%"></div></div>
+        <div class="obj-confidence">Benefit confidence: 58% · <span style="color:var(--amber)">AMBER</span></div>
+      </div>
+
+      <div class="mc-section">
+        <div class="mc-title">▸ Portfolio Monte Carlo — EAC at March 2026</div>
+        <div class="mc-bands">
+          <div class="mc-band p50">
+            <div class="mc-band-label">P50</div>
+            <div class="mc-band-value">£25.75Bn</div>
+          </div>
+          <div class="mc-band p80">
+            <div class="mc-band-label">P80</div>
+            <div class="mc-band-value">£27.07Bn</div>
+          </div>
+          <div class="mc-band p90">
+            <div class="mc-band-label">P90</div>
+            <div class="mc-band-value">£27.59Bn</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SECTION: HEAT MAP -->
+  <div class="section-label">Portfolio Heat Map · RAG Status &amp; Ensemble Bands</div>
+  <div class="panel">
+    <div class="panel-title">Project Portfolio — Ensemble Risk-Adjusted View (Top 12 by Budget)</div>
+    <div class="heatmap-grid" id="heatmapGrid">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+
+  <!-- SECTION: ENSEMBLE DETAIL + RISK + ALERTS -->
+  <div class="section-label">Ensemble Confidence Bands · Risk Register · Live Alerts</div>
+  <div class="grid-1-1-1">
+
+    <!-- ENSEMBLE PROJECT TABLE -->
+    <div class="panel">
+      <div class="panel-title">Project Ensemble Bands — Cost (£M)</div>
+      <table class="ensemble-table">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>BAC</th>
+            <th>P50</th>
+            <th>P80</th>
+            <th>P90</th>
+            <th>Pattern</th>
+          </tr>
+        </thead>
+        <tbody id="ensembleTableBody">
+        </tbody>
+      </table>
+    </div>
+
+    <!-- RISK REGISTER -->
+    <div class="panel">
+      <div class="panel-title">Risk Register — Top Risks by Pre-Score</div>
+      <div class="risk-row">
+        <span class="risk-header">Risk Title</span>
+        <span class="risk-header">Category</span>
+        <span class="risk-header">Score</span>
+        <span class="risk-header">Trend</span>
+        <span class="risk-header">Quant Cost</span>
+      </div>
+      <div id="riskList"></div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="panel">
+      <div class="panel-title">Live Predictive Alerts</div>
+      <div id="alertsList">
+
+        <div class="alert-item">
+          <div>
+            <div class="alert-tier WARNING">WARNING</div>
+            <div class="alert-msg">Credibility score projected to breach 60% threshold within 1.6 months</div>
+            <div class="alert-proj">PRJ-095 · 021-SYS1 · metric: CREDIBILITY</div>
+          </div>
+        </div>
+
+        <div class="alert-item">
+          <div>
+            <div class="alert-tier WARNING">WARNING</div>
+            <div class="alert-msg">CPI trending toward RED threshold — ensemble P90 signals deterioration</div>
+            <div class="alert-proj">Multiple GRADUAL_DECLINE pattern projects · 5 flagged</div>
+          </div>
+        </div>
+
+        <div class="alert-item advisory">
+          <div>
+            <div class="alert-tier ADVISORY">ADVISORY</div>
+            <div class="alert-msg">Portfolio EAC P90 spread widens to £27.6Bn — uncertainty increasing</div>
+            <div class="alert-proj">Portfolio-wide · Ensemble divergence trend</div>
+          </div>
+        </div>
+
+        <div class="alert-item advisory">
+          <div>
+            <div class="alert-tier ADVISORY">ADVISORY</div>
+            <div class="alert-msg">23 projects classified VOLATILITY — schedule reliability low</div>
+            <div class="alert-proj">Temporal pattern analysis · 24-month history</div>
+          </div>
+        </div>
+
+        <div class="alert-item critical">
+          <div>
+            <div class="alert-tier CRITICAL">CRITICAL</div>
+            <div class="alert-msg">4 projects in CATASTROPHIC decline pattern — immediate SRO review required</div>
+            <div class="alert-proj">Pattern analysis · Temporal snapshots · Escalation triggered</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- SUPPLIER HEALTH MINI -->
+      <div style="margin-top:16px">
+        <div class="panel-title" style="margin-bottom:10px">Supplier Health Monitor</div>
+        <div id="supplierList"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SECTION: RAG TREND + PATTERN ANALYSIS -->
+  <div class="section-label">Temporal Pattern Analysis · 24-Month History</div>
+  <div class="grid-2-1">
+
+    <div class="panel">
+      <div class="panel-title">Portfolio RAG Health Trend — 12-Month Ensemble Forecast</div>
+      <div class="chart-container" style="height:220px">
+        <canvas id="ragTrendChart"></canvas>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Temporal Pattern Distribution</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">STEADY_GREEN</span>
+          <span class="pattern-badge STEADY_GREEN">29</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">VOLATILITY</span>
+          <span class="pattern-badge VOLATILITY">23</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">GRADUAL_DECLINE</span>
+          <span class="pattern-badge GRADUAL_DECLINE">15</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">CHRONIC_AMBER</span>
+          <span class="pattern-badge CHRONIC_AMBER">12</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">RECOVERY</span>
+          <span class="pattern-badge RECOVERY">6</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">SUDDEN_SHOCK</span>
+          <span class="pattern-badge SUDDEN_SHOCK">5</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">LATE_STAGE_SLIP</span>
+          <span class="pattern-badge LATE_STAGE_SLIP">5</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border)">
+          <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">CATASTROPHIC</span>
+          <span class="pattern-badge CATASTROPHIC">4</span>
+        </div>
+      </div>
+
+      <div class="mc-section" style="margin-top:12px">
+        <div class="mc-title">▸ Ensemble Insight — Pattern Probability</div>
+        <div style="font-family:'IBM Plex Sans',sans-serif;font-size:11px;color:var(--text);line-height:1.6">
+          Pattern analysis across 100 projects over 24 months. <span style="color:var(--amber)">23% show high volatility</span> — indicating unstable baselines. <span style="color:var(--red)">4 projects in catastrophic trajectory</span> require immediate intervention. <span style="color:var(--green)">29% steady green</span> provide portfolio confidence anchor.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="footer-text">DAPM-DASH · PROTOTYPE v0.3 · Data as at 17 FEB 2026 · NOT FOR OPERATIONAL USE</div>
+  <div class="footer-text">Built with: Next.js 14 · TypeScript · Claude Code · APM BoK 7 · MoD CADMID Framework</div>
+  <div class="footer-text">Ensemble Forecast Engine · Monte Carlo N=10,000 · P50/P80/P90 Confidence Intervals</div>
+</footer>
+
+<script>
+// ── DATA (extracted from JSON files) ──
+const portfolioEAC = {
+  months: ['Apr 25','May 25','Jun 25','Jul 25','Aug 25','Sep 25','Oct 25','Nov 25','Dec 25','Jan 26','Feb 26','Mar 26'],
+  p50:    [22758, 23035, 23301, 23573, 23840, 24107, 24368, 24623, 24993, 25257, 25501, 25751],
+  p80:    [22864, 23248, 23631, 24011, 24393, 24773, 25148, 25521, 25964, 26330, 26697, 27065],
+  p90:    [22909, 23339, 23764, 24184, 24606, 25026, 25443, 25857, 26345, 26742, 27141, 27590],
+  greenPct:[59,   61,    60,    60,    60,    58,    59,    57,    56,    57,    56,    55],
+  amberPct:[25,   23,    24,    23,    24,    26,    25,    27,    27,    27,    28,    30],
+  redPct:  [16,   16,    16,    17,    16,    16,    16,    16,    17,    16,    16,    15],
+};
+
+const ensembleProjects = [
+  {name:'TEMPEST-SIS',    rag:'AMBER', bac:850,   p50:936,   p80:947,   p90:953,   cpi:0.91, spi:0.88, pattern:'CHRONIC_AMBER'},
+  {name:'TYPE26-CSI',     rag:'AMBER', bac:620,   p50:682,   p80:695,   p90:702,   cpi:0.89, spi:0.85, pattern:'GRADUAL_DECLINE'},
+  {name:'DREADNOUGHT-IHM',rag:'GREEN', bac:1959,  p50:2036,  p80:2059,  p90:2071,  cpi:0.97, spi:0.96, pattern:'STEADY_GREEN'},
+  {name:'AJAX-VET',       rag:'RED',   bac:380,   p50:451,   p80:471,   p90:480,   cpi:0.81, spi:0.72, pattern:'CATASTROPHIC'},
+  {name:'SKYNET6-GS',     rag:'GREEN', bac:890,   p50:916,   p80:923,   p90:927,   cpi:0.98, spi:0.97, pattern:'STEADY_GREEN'},
+  {name:'CYBER-EDC1',     rag:'RED',   bac:420,   p50:536,   p80:567,   p90:582,   cpi:0.77, spi:0.68, pattern:'CATASTROPHIC'},
+];
+
+const topRisks = [
+  {title:'T&E Failure — TEMPEST-SIS',          cat:'Technical',     pre:13, rag:'High',   trend:'DECREASING', qMin:13.3, qLikely:26.6, qMax:53.2},
+  {title:'Supply Chain Disruption — TYPE26',    cat:'Commercial',    pre:12, rag:'High',   trend:'INCREASING', qMin:18.0, qLikely:36.0, qMax:72.0},
+  {title:'Cyber Threat Escalation',             cat:'Security',      pre:15, rag:'High',   trend:'INCREASING', qMin:25.0, qLikely:50.0, qMax:100.0},
+  {title:'AJAX Integration Failure',            cat:'Technical',     pre:16, rag:'High',   trend:'STABLE',     qMin:40.0, qLikely:80.0, qMax:160.0},
+  {title:'Key Personnel Loss — SRO',            cat:'Resource',      pre:9,  rag:'Medium',  trend:'STABLE',     qMin:5.0,  qLikely:10.0, qMax:20.0},
+  {title:'Geopolitical Supply Impact',          cat:'External',      pre:12, rag:'High',   trend:'INCREASING', qMin:30.0, qLikely:60.0, qMax:120.0},
+  {title:'Optimism Bias — Reporting Gap',       cat:'Governance',    pre:8,  rag:'Medium',  trend:'DECREASING', qMin:10.0, qLikely:20.0, qMax:40.0},
+  {title:'DREADNOUGHT Schedule Compression',    cat:'Schedule',      pre:10, rag:'Medium',  trend:'STABLE',     qMin:50.0, qLikely:100.0,qMax:200.0},
+];
+
+const suppliers = [
+  {name:'BAE Systems',        type:'Prime',     health:87, rag:'GREEN'},
+  {name:'Babcock International', type:'Prime',  health:74, rag:'GREEN'},
+  {name:'Rolls-Royce Defence', type:'Sub-tier', health:81, rag:'GREEN'},
+  {name:'Thales UK',          type:'Sub-tier',  health:66, rag:'AMBER'},
+  {name:'Leonardo UK',        type:'Sub-tier',  health:59, rag:'AMBER'},
+];
+
+const heatmapProjects = [
+  {name:'TEMPEST-SIS',      rag:'AMBER', cpi:0.91, spi:0.88, budget:'£850M',  phase:'Demo'},
+  {name:'TYPE26-CSI',       rag:'AMBER', cpi:0.89, spi:0.85, budget:'£620M',  phase:'Mfg'},
+  {name:'DREADNOUGHT-IHM',  rag:'GREEN', cpi:0.97, spi:0.96, budget:'£1.96Bn',phase:'Mfg'},
+  {name:'AJAX-VET',         rag:'RED',   cpi:0.81, spi:0.72, budget:'£380M',  phase:'Mfg'},
+  {name:'SKYNET6-GS',       rag:'GREEN', cpi:0.98, spi:0.97, budget:'£890M',  phase:'Demo'},
+  {name:'CYBER-EDC1',       rag:'RED',   cpi:0.77, spi:0.68, budget:'£420M',  phase:'Assess'},
+  {name:'TYPHOON-AESA',     rag:'GREEN', cpi:0.99, spi:1.01, budget:'£340M',  phase:'Mfg'},
+  {name:'TYPE31-FLT2',      rag:'AMBER', cpi:0.93, spi:0.90, budget:'£510M',  phase:'Mfg'},
+  {name:'PROTECTOR-GCS',    rag:'GREEN', cpi:0.96, spi:0.94, budget:'£420M',  phase:'Demo'},
+  {name:'CHALLENGER3-BR2',  rag:'AMBER', cpi:0.87, spi:0.82, budget:'£390M',  phase:'Mfg'},
+  {name:'FCAS-UK-PHX',      rag:'AMBER', cpi:0.92, spi:0.88, budget:'£280M',  phase:'Concept'},
+  {name:'SECURE-COMMS-MK2', rag:'GREEN', cpi:1.01, spi:0.99, budget:'£195M',  phase:'Mfg'},
+];
+
+// ── CHART 1: ENSEMBLE COST FORECAST ──
+(function() {
+  const ctx = document.getElementById('ensembleChart').getContext('2d');
+
+  // Shaded band data: fill between p80 and p90
+  const bandData80to90 = portfolioEAC.p90.map((v,i) => ({x: portfolioEAC.months[i], y: v}));
+  const band50to80     = portfolioEAC.p80.map((v,i) => ({x: portfolioEAC.months[i], y: v}));
+
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: portfolioEAC.months,
+      datasets: [
+        {
+          label: 'Uncertainty Band (P80→P90)',
+          data: portfolioEAC.p90,
+          fill: '-1',
+          backgroundColor: 'rgba(255,61,87,0.10)',
+          borderColor: 'transparent',
+          pointRadius: 0,
+          tension: 0.4,
+        },
+        {
+          label: 'P80 (Adverse Scenario)',
+          data: portfolioEAC.p80,
+          fill: '+1',
+          backgroundColor: 'rgba(255,179,0,0.08)',
+          borderColor: 'rgba(255,179,0,0.6)',
+          borderWidth: 1.5,
+          borderDash: [4,3],
+          pointRadius: 0,
+          tension: 0.4,
+        },
+        {
+          label: 'P50 (Most Likely)',
+          data: portfolioEAC.p50,
+          borderColor: '#00e676',
+          borderWidth: 2.5,
+          fill: false,
+          pointRadius: 4,
+          pointBackgroundColor: '#00e676',
+          pointHoverRadius: 6,
+          tension: 0.4,
+        },
+        {
+          label: 'P90 (Stress Scenario)',
+          data: portfolioEAC.p90,
+          borderColor: 'rgba(255,61,87,0.7)',
+          borderWidth: 1.5,
+          borderDash: [6,4],
+          fill: false,
+          pointRadius: 0,
+          tension: 0.4,
+        },
+        {
+          label: '% Green Projects',
+          data: portfolioEAC.greenPct,
+          borderColor: 'rgba(0,200,255,0.5)',
+          borderWidth: 1,
+          fill: false,
+          pointRadius: 2,
+          tension: 0.4,
+          yAxisID: 'y2',
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(11,17,32,0.95)',
+          borderColor: '#1a2d4a', borderWidth: 1,
+          titleColor: '#00c8ff', bodyColor: '#c8d8f0',
+          titleFont: { family: "'IBM Plex Mono'" },
+          bodyFont: { family: "'IBM Plex Mono'", size: 11 },
+          callbacks: {
+            label(ctx) {
+              if (ctx.dataset.yAxisID === 'y2') return `  Green: ${ctx.raw}%`;
+              return `  ${ctx.dataset.label}: £${ctx.raw.toLocaleString()}M`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(26,45,74,0.6)', drawTicks: false },
+          ticks: { color: '#4a6a8a', font: { family: "'IBM Plex Mono'", size: 10 } },
+          border: { color: '#1a2d4a' }
+        },
+        y: {
+          grid: { color: 'rgba(26,45,74,0.6)', drawTicks: false },
+          ticks: {
+            color: '#4a6a8a', font: { family: "'IBM Plex Mono'", size: 10 },
+            callback: v => `£${(v/1000).toFixed(1)}Bn`
+          },
+          border: { color: '#1a2d4a' }
+        },
+        y2: {
+          position: 'right',
+          grid: { display: false },
+          min: 40, max: 80,
+          ticks: {
+            color: 'rgba(0,200,255,0.5)',
+            font: { family: "'IBM Plex Mono'", size: 9 },
+            callback: v => `${v}%`
+          },
+          border: { color: '#1a2d4a' }
+        }
+      }
+    }
+  });
+})();
+
+// ── CHART 2: RAG TREND ──
+(function() {
+  const ctx = document.getElementById('ragTrendChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: portfolioEAC.months,
+      datasets: [
+        {
+          label: 'GREEN %',
+          data: portfolioEAC.greenPct,
+          backgroundColor: 'rgba(0,230,118,0.75)',
+          stack: 'rag',
+          borderRadius: 1,
+        },
+        {
+          label: 'AMBER %',
+          data: portfolioEAC.amberPct,
+          backgroundColor: 'rgba(255,179,0,0.75)',
+          stack: 'rag',
+          borderRadius: 0,
+        },
+        {
+          label: 'RED %',
+          data: portfolioEAC.redPct,
+          backgroundColor: 'rgba(255,61,87,0.75)',
+          stack: 'rag',
+          borderRadius: 0,
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: true,
+          labels: {
+            color: '#4a6a8a',
+            font: { family: "'IBM Plex Mono'", size: 9 },
+            boxWidth: 10, padding: 12
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(11,17,32,0.95)',
+          borderColor: '#1a2d4a', borderWidth: 1,
+          titleColor: '#00c8ff', bodyColor: '#c8d8f0',
+          titleFont: { family: "'IBM Plex Mono'" },
+          bodyFont: { family: "'IBM Plex Mono'", size: 11 },
+        }
+      },
+      scales: {
+        x: {
+          stacked: true,
+          grid: { display: false },
+          ticks: { color: '#4a6a8a', font: { family: "'IBM Plex Mono'", size: 9 } },
+          border: { color: '#1a2d4a' }
+        },
+        y: {
+          stacked: true, max: 100,
+          grid: { color: 'rgba(26,45,74,0.4)' },
+          ticks: {
+            color: '#4a6a8a', font: { family: "'IBM Plex Mono'", size: 9 },
+            callback: v => `${v}%`
+          },
+          border: { color: '#1a2d4a' }
+        }
+      }
+    }
+  });
+})();
+
+// ── HEAT MAP ──
+(function() {
+  const grid = document.getElementById('heatmapGrid');
+  heatmapProjects.forEach(p => {
+    const cpiColor = p.cpi >= 0.95 ? 'var(--green)' : p.cpi >= 0.85 ? 'var(--amber)' : 'var(--red)';
+    const spiColor = p.spi >= 0.95 ? 'var(--green)' : p.spi >= 0.85 ? 'var(--amber)' : 'var(--red)';
+    const cell = document.createElement('div');
+    cell.className = `heat-cell ${p.rag}`;
+    cell.innerHTML = `
+      <div class="heat-name">${p.name}</div>
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);margin-bottom:5px">${p.phase} · ${p.budget}</div>
+      <div class="heat-metrics">
+        <div class="heat-metric"><span>CPI </span><span style="color:${cpiColor}">${p.cpi.toFixed(2)}</span></div>
+        <div class="heat-metric"><span>SPI </span><span style="color:${spiColor}">${p.spi.toFixed(2)}</span></div>
+      </div>
+    `;
+    grid.appendChild(cell);
+  });
+})();
+
+// ── ENSEMBLE TABLE ──
+(function() {
+  const tbody = document.getElementById('ensembleTableBody');
+  ensembleProjects.forEach(p => {
+    const overrunPct = ((p.p50 - p.bac)/p.bac*100).toFixed(1);
+    const overrunColor = overrunPct > 10 ? 'var(--red)' : overrunPct > 5 ? 'var(--amber)' : 'var(--green)';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="rag-dot ${p.rag}"></span>${p.name}</td>
+      <td>${p.bac}</td>
+      <td style="color:var(--green)">${p.p50}</td>
+      <td style="color:var(--amber)">${p.p80}</td>
+      <td style="color:var(--red)">${p.p90}</td>
+      <td><span class="pattern-badge ${p.pattern}">${p.pattern.replace('_',' ')}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+})();
+
+// ── RISK LIST ──
+(function() {
+  const container = document.getElementById('riskList');
+  topRisks.forEach(r => {
+    const trendIcon = r.trend === 'INCREASING' ? '▲' : r.trend === 'DECREASING' ? '▼' : '■';
+    const div = document.createElement('div');
+    div.className = 'risk-row';
+    div.innerHTML = `
+      <div>
+        <div class="risk-title">${r.title}</div>
+        <div class="risk-cat">${r.cat}</div>
+      </div>
+      <div class="risk-cat">${r.cat}</div>
+      <div><span class="risk-score ${r.rag}">${r.pre}</span></div>
+      <div class="trend-arrow ${r.trend}">${trendIcon}</div>
+      <div class="quant-cost">£${r.qLikely}M</div>
+    `;
+    container.appendChild(div);
+  });
+})();
+
+// ── SUPPLIER LIST ──
+(function() {
+  const container = document.getElementById('supplierList');
+  suppliers.forEach(s => {
+    const cls = s.health >= 80 ? 'good' : s.health >= 65 ? 'ok' : 'poor';
+    const col = s.health >= 80 ? 'var(--green)' : s.health >= 65 ? 'var(--amber)' : 'var(--red)';
+    const div = document.createElement('div');
+    div.className = 'supplier-row';
+    div.innerHTML = `
+      <div>
+        <div class="sup-name">${s.name}</div>
+        <div class="sup-type">${s.type}</div>
+      </div>
+      <div class="health-bar-track">
+        <div class="health-bar-fill ${cls}" style="width:${s.health}%"></div>
+      </div>
+      <div class="health-score" style="color:${col}">${s.health}</div>
+      <span class="rag-dot ${s.rag}"></span>
+    `;
+    container.appendChild(div);
+  });
+})();
+
+// ── LIVE TIMESTAMP ──
+(function updateTime() {
+  const el = document.getElementById('ts');
+  const now = new Date();
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  el.textContent = `${String(now.getDate()).padStart(2,'0')} ${months[now.getMonth()]} ${now.getFullYear()} · ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} UTC`;
+  setTimeout(updateTime, 30000);
+})();
+
+// ── NAV TABS ──
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', function() {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    this.classList.add('active');
+  });
+});
+</script>
+</body>
+</html>

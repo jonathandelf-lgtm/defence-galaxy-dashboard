@@ -1,0 +1,80 @@
+[
+  {
+    "id": "SO-001",
+    "title": "Air Superiority 2030",
+    "description": "Deliver next-generation air combat capability including TEMPEST, Typhoon upgrades and FCAS collaboration",
+    "projectCount": 25,
+    "totalBudgetM": 7350,
+    "targetBenefit": "Air dominance and contested airspace penetration capability by 2030",
+    "benefitConfidence": 0.75,
+    "leadIndicator": "Technology Readiness Level progression across TEMPEST sensor fusion",
+    "lagIndicator": "Initial Operating Capability declaration for TEMPEST",
+    "ragStatus": "AMBER",
+    "seniorResponsibleOwner": "Air Marshal Sir David Hewitt"
+  },
+  {
+    "id": "SO-002",
+    "title": "Naval Fleet Modernisation",
+    "description": "Deliver enhanced blue-water surface and sub-surface capability through Type 31, Type 26 and Dreadnought programmes",
+    "projectCount": 22,
+    "totalBudgetM": 9040,
+    "targetBenefit": "Full spectrum blue-water naval capability including nuclear deterrent by 2032",
+    "benefitConfidence": 0.68,
+    "leadIndicator": "Combat system integration test milestones",
+    "lagIndicator": "Full Operating Capability for Type 31 and Type 26 frigates",
+    "ragStatus": "AMBER",
+    "seniorResponsibleOwner": "Vice Admiral Sir Richard Thornton"
+  },
+  {
+    "id": "SO-003",
+    "title": "Cyber & Information Warfare",
+    "description": "Establish persistent defensive and offensive cyber capability and secure strategic communications",
+    "projectCount": 18,
+    "totalBudgetM": 1800,
+    "targetBenefit": "Persistent cyber effect capability and resilient strategic communications by 2027",
+    "benefitConfidence": 0.4,
+    "leadIndicator": "Threat intelligence platform operational coverage",
+    "lagIndicator": "Full operational cyber effect capability delivered",
+    "ragStatus": "RED",
+    "seniorResponsibleOwner": "Air Vice-Marshal Caroline Forsyth"
+  },
+  {
+    "id": "SO-004",
+    "title": "Land Warfare Modernisation",
+    "description": "Modernise armoured and indirect fire capability through AJAX, Challenger 3 and Mobile Fires Platform",
+    "projectCount": 15,
+    "totalBudgetM": 4200,
+    "targetBenefit": "Next-generation land manoeuvre and fires capability by 2031",
+    "benefitConfidence": 0.62,
+    "leadIndicator": "AJAX vehicle integration test completion rate",
+    "lagIndicator": "Armoured Brigade combat-ready declaration",
+    "ragStatus": "AMBER",
+    "seniorResponsibleOwner": "Lieutenant General Sir Mark Carrington"
+  },
+  {
+    "id": "SO-005",
+    "title": "Space & ISR",
+    "description": "Deliver space-enabled battlespace awareness and persistent surveillance through SKYNET 6 and Protector",
+    "projectCount": 12,
+    "totalBudgetM": 2490,
+    "targetBenefit": "Space-enabled battlespace awareness and persistent ISR coverage by 2029",
+    "benefitConfidence": 0.71,
+    "leadIndicator": "Satellite launch readiness and ground segment testing",
+    "lagIndicator": "24/7 persistent ISR coverage operational",
+    "ragStatus": "AMBER",
+    "seniorResponsibleOwner": "Air Vice-Marshal James Blythe"
+  },
+  {
+    "id": "SO-006",
+    "title": "Enablers & Infrastructure",
+    "description": "Deliver digital enterprise backbone, synthetic training environments and logistics modernisation",
+    "projectCount": 8,
+    "totalBudgetM": 720,
+    "targetBenefit": "Fully digitised defence enterprise backbone by 2028",
+    "benefitConfidence": 0.58,
+    "leadIndicator": "Platform migration completion and user adoption rates",
+    "lagIndicator": "Defence enterprise digital transformation complete",
+    "ragStatus": "AMBER",
+    "seniorResponsibleOwner": "Major General Sir Andrew Pemberton"
+  }
+]
