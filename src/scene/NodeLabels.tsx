@@ -6,10 +6,13 @@
 // ============================================================
 
 import { Html } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
-import { useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useMemo, useRef } from 'react'
+import * as THREE from 'three'
 import { galaxyGraph } from '../data/assembler'
 import { getSpatialLayout } from '../data/spatialLayout'
+import { useGalaxyState } from '../hooks/useGalaxyState'
+import { getOrbitalPos } from './SceneUtils'
 
 export type LabelLevel = 'none' | 'so' | 'programme' | 'project'
 
@@ -20,12 +23,55 @@ interface NodeLabelsProps {
 const RAG_COLOURS: Record<string, string> = {
   GREEN: '#00ff88',
   AMBER: '#ffaa00',
-  RED:   '#ff3355',
+  RED: '#ff3355',
+}
+
+function ProjectLabel({ node, layoutPos }: { node: any, layoutPos: any }) {
+  const groupRef = useRef<THREE.Group>(null)
+  const layoutRef = useRef(getSpatialLayout())
+
+  useFrame(({ clock }) => {
+    if (!groupRef.current) return
+    const { realSpaceMode } = useGalaxyState.getState().activeFilters
+
+    if (realSpaceMode) {
+      const pgmPos = layoutRef.current[node.project.programmeId]
+      const t = clock.getElapsedTime()
+      const newPos = getOrbitalPos(layoutPos, pgmPos, t)
+      groupRef.current.position.set(newPos.x, newPos.y + 12, newPos.z)
+    } else {
+      groupRef.current.position.set(layoutPos.x, layoutPos.y + 12, layoutPos.z)
+    }
+  })
+
+  const rag = node.project.ragOverall
+
+  return (
+    <group ref={groupRef} position={[layoutPos.x, layoutPos.y + 12, layoutPos.z]}>
+      <Html
+        center
+        occlude={false}
+        style={{ pointerEvents: 'none', zIndex: 8 }}
+      >
+        <div style={{
+          background: 'rgba(5,8,15,0.65)',
+          borderRadius: 3,
+          padding: '1px 5px',
+          color: RAG_COLOURS[rag] ?? '#ccc',
+          fontSize: 8,
+          fontFamily: 'monospace',
+          whiteSpace: 'nowrap',
+          opacity: 0.75,
+        }}>
+          {node.project.shortName}
+        </div>
+      </Html>
+    </group>
+  )
 }
 
 export default function NodeLabels({ level }: NodeLabelsProps) {
   const layout = useMemo(() => getSpatialLayout(), [])
-  const { camera } = useThree()
   const { nodes, programmes, strategicObjectives } = galaxyGraph
 
   if (level === 'none') return null
@@ -43,7 +89,7 @@ export default function NodeLabels({ level }: NodeLabelsProps) {
               position={[pos.x, pos.y + 30, pos.z]}
               center
               occlude={false}
-              style={{ pointerEvents: 'none' }}
+              style={{ pointerEvents: 'none', zIndex: 12 }}
             >
               <div style={{
                 background: 'rgba(5,8,15,0.75)',
@@ -76,7 +122,7 @@ export default function NodeLabels({ level }: NodeLabelsProps) {
               position={[pos.x, pos.y + 18, pos.z]}
               center
               occlude={false}
-              style={{ pointerEvents: 'none' }}
+              style={{ pointerEvents: 'none', zIndex: 12 }}
             >
               <div style={{
                 background: 'rgba(5,8,15,0.70)',
@@ -96,33 +142,17 @@ export default function NodeLabels({ level }: NodeLabelsProps) {
         })
       }
 
-      {/* Project labels */}
+      {/* Project labels — only when 'project' is selected */}
       {level === 'project' &&
         nodes.map(node => {
           const pos = layout[node.project.id]
           if (!pos) return null
-          const rag = node.project.ragOverall
           return (
-            <Html
+            <ProjectLabel
               key={`label-prj-${node.project.id}`}
-              position={[pos.x, pos.y + 12, pos.z]}
-              center
-              occlude={false}
-              style={{ pointerEvents: 'none' }}
-            >
-              <div style={{
-                background: 'rgba(5,8,15,0.65)',
-                borderRadius: 3,
-                padding: '1px 5px',
-                color: RAG_COLOURS[rag] ?? '#ccc',
-                fontSize: 8,
-                fontFamily: 'monospace',
-                whiteSpace: 'nowrap',
-                opacity: 0.75,
-              }}>
-                {node.project.shortName}
-              </div>
-            </Html>
+              node={node}
+              layoutPos={pos}
+            />
           )
         })
       }

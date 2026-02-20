@@ -6,34 +6,34 @@
 // ============================================================
 
 import React, { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+// import { motion, AnimatePresence } from 'framer-motion' // REMOVED for stability
 import { galaxyGraph } from '../data/assembler'
 import { useGalaxyState } from '../hooks/useGalaxyState'
 import { EDGE_TYPE_LABELS, type EdgeType } from '../scene/EdgeLines'
 import type { LabelLevel } from '../scene/NodeLabels'
-import { nodePassesFilters } from '../scene/RadialGauge'
+import { nodePassesFilters } from '../scene/SceneUtils'
 import type { GaugeArc } from '../hooks/useGalaxyState'
 
-const CADMID_PHASES  = ['Concept', 'Assessment', 'Demonstration', 'Manufacture', 'In-Service']
+const CADMID_PHASES = ['Concept', 'Assessment', 'Demonstration', 'Manufacture', 'In-Service']
 const ALL_EDGE_TYPES = Object.keys(EDGE_TYPE_LABELS) as EdgeType[]
 
 const LABEL_LEVELS: Array<{ value: LabelLevel; label: string }> = [
-  { value: 'none',      label: 'None' },
-  { value: 'so',        label: 'Objectives' },
+  { value: 'none', label: 'None' },
+  { value: 'so', label: 'Objectives' },
   { value: 'programme', label: 'Programmes' },
-  { value: 'project',   label: 'Projects' },
+  { value: 'project', label: 'Projects' },
 ]
 
 const GAUGE_ARC_DEFS: Array<{ arc: GaugeArc; label: string; colour: string }> = [
-  { arc: 'cpi',  label: 'CPI (Cost)',     colour: '#1a7a45' },
-  { arc: 'spi',  label: 'SPI (Schedule)', colour: '#8a5a00' },
-  { arc: 'risk', label: 'Risk exposure',  colour: '#8a1a28' },
+  { arc: 'cpi', label: 'CPI (Cost)', colour: '#1a7a45' },
+  { arc: 'spi', label: 'SPI (Schedule)', colour: '#8a5a00' },
+  { arc: 'risk', label: 'Risk exposure', colour: '#8a1a28' },
 ]
 
 const EDGE_COLOUR: Record<EdgeType, string> = {
-  supplier:      '#c0c8d8',
-  programme:     '#6688aa',
-  risk_high:     '#ff6600',
+  supplier: '#c0c8d8',
+  programme: '#6688aa',
+  risk_high: '#ff6600',
   business_case: '#ff3355',
 }
 
@@ -52,9 +52,9 @@ function ToggleBtn({ active, label, colour, onClick }: {
 }) {
   return (
     <button onClick={onClick} style={{
-      background:   active ? colour : 'transparent',
-      border:       `1px solid ${colour}`,
-      color:        active ? '#05080f' : colour,
+      background: active ? colour : 'transparent',
+      border: `1px solid ${colour}`,
+      color: active ? '#05080f' : colour,
       fontSize: 10, fontWeight: 700,
       padding: '3px 7px', borderRadius: 4,
       cursor: 'pointer', transition: 'all 0.15s',
@@ -128,13 +128,12 @@ export default function FilterHUD() {
     visibleEdgeTypes, labelLevel, gaugeArcs,
   } = activeFilters
 
+  if (!galaxyGraph || !galaxyGraph.nodes) return null
+
   const { strategicObjectives, programmes, nodes, suppliers } = galaxyGraph
 
   // Live count
-  const visibleCount = nodes.filter(node => nodePassesFilters(node, {
-    ragFilter, breachFilter, reviewNoteActive,
-    soFilter, phaseFilter, programmeFilter, hrLevelFilter: [],
-  })).length
+  const visibleCount = nodes.filter(node => nodePassesFilters(node, activeFilters)).length
 
   // ── Toggle helpers ────────────────────────────────────────
   const toggleSO = (soId: string) => {
@@ -184,7 +183,7 @@ export default function FilterHUD() {
   }
 
   return (
-    <div style={{ position: 'fixed', top: 16, left: 16, zIndex: 300, fontFamily: 'monospace' }}>
+    <div style={{ position: 'fixed', top: 16, left: 16, zIndex: 3000, fontFamily: 'monospace' }}>
       {/* Toggle button */}
       <button
         onClick={() => setExpanded(e => !e)}
@@ -200,173 +199,181 @@ export default function FilterHUD() {
         }}
       >☰</button>
 
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            initial={{ opacity: 0, x: -20, scale: 0.95 }}
-            animate={{ opacity: 1, x: 0,   scale: 1    }}
-            exit={{    opacity: 0, x: -20, scale: 0.95 }}
-            transition={{ duration: 0.18 }}
-            style={{
-              marginTop: 8, width: 270,
-              background: 'rgba(5,8,15,0.92)',
-              border: '1px solid rgba(255,255,255,0.13)',
-              borderRadius: 8, padding: '12px 14px',
-              backdropFilter: 'blur(14px)',
-              color: '#e0e8f0', fontSize: 11,
-              maxHeight: 'calc(100vh - 160px)',
-              overflowY: 'auto',
-            }}
-          >
+      {expanded && (
+        <div
+          style={{
+            marginTop: 8, width: 270,
+            background: 'rgba(5,8,15,0.92)',
+            border: '1px solid rgba(255,255,255,0.13)',
+            borderRadius: 8, padding: '12px 14px',
+            backdropFilter: 'blur(14px)',
+            color: '#e0e8f0', fontSize: 11,
+            maxHeight: '85vh',
+            overflowY: 'auto',
+          }}
+        >
 
-            {/* ── RAG STATUS ────────────────────────────────── */}
-            <SectionTitle>RAG Status</SectionTitle>
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              <ToggleBtn active={ragFilter==='all'}        label="ALL"       colour="#e0e8f0" onClick={() => setActiveFilters({ ragFilter: 'all' })} />
-              <ToggleBtn active={ragFilter==='amber_plus'} label="AMBER+"    colour="#ffaa00" onClick={() => setActiveFilters({ ragFilter: 'amber_plus' })} />
-              <ToggleBtn active={ragFilter==='red_only'}   label="RED ONLY"  colour="#ff3355" onClick={() => setActiveFilters({ ragFilter: 'red_only' })} />
-            </div>
+          {/* ── RAG STATUS ────────────────────────────────── */}
+          <SectionTitle>RAG Status</SectionTitle>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            <ToggleBtn active={ragFilter === 'all'} label="ALL" colour="#e0e8f0" onClick={() => setActiveFilters({ ragFilter: 'all' })} />
+            <ToggleBtn active={ragFilter === 'amber_plus'} label="AMBER+" colour="#ffaa00" onClick={() => setActiveFilters({ ragFilter: 'amber_plus' })} />
+            <ToggleBtn active={ragFilter === 'red_only'} label="RED ONLY" colour="#ff3355" onClick={() => setActiveFilters({ ragFilter: 'red_only' })} />
+          </div>
 
-            {/* ── BUSINESS CASE ─────────────────────────────── */}
-            <SectionTitle>Business Case</SectionTitle>
-            <ToggleBtn
-              active={breachFilter==='warning_plus'}
-              label="Breach warnings only"
-              colour="#ff8800"
-              onClick={() => setActiveFilters({ breachFilter: breachFilter==='warning_plus' ? 'all' : 'warning_plus' })}
+          {/* ── BUSINESS CASE ─────────────────────────────── */}
+          <SectionTitle>Business Case</SectionTitle>
+          <ToggleBtn
+            active={breachFilter === 'warning_plus'}
+            label="Breach warnings only"
+            colour="#ff8800"
+            onClick={() => setActiveFilters({ breachFilter: breachFilter === 'warning_plus' ? 'all' : 'warning_plus' })}
+          />
+
+          {/* ── REVIEW NOTES ──────────────────────────────── */}
+          <SectionTitle>Review Notes</SectionTitle>
+          <ToggleBtn
+            active={reviewNoteActive}
+            label="Active Review Notes only"
+            colour="#ffaa00"
+            onClick={() => setActiveFilters({ reviewNoteActive: !reviewNoteActive })}
+          />
+
+          {/* ── STRATEGIC OBJECTIVE ───────────────────────── */}
+          <SectionTitle>Strategic Objective</SectionTitle>
+          {strategicObjectives.map(so => (
+            <CheckRow
+              key={so.id}
+              label={so.title}
+              checked={soFilter.length === 0 || soFilter.includes(so.id)}
+              onChange={() => toggleSO(so.id)}
             />
+          ))}
 
-            {/* ── REVIEW NOTES ──────────────────────────────── */}
-            <SectionTitle>Review Notes</SectionTitle>
-            <ToggleBtn
-              active={reviewNoteActive}
-              label="Active Review Notes only"
-              colour="#ffaa00"
-              onClick={() => setActiveFilters({ reviewNoteActive: !reviewNoteActive })}
-            />
-
-            {/* ── STRATEGIC OBJECTIVE ───────────────────────── */}
-            <SectionTitle>Strategic Objective</SectionTitle>
-            {strategicObjectives.map(so => (
+          {/* ── PROGRAMME (collapsible — 15 items) ───────── */}
+          <CollapsibleList title="Programme">
+            {programmes.map(pgm => (
               <CheckRow
-                key={so.id}
-                label={so.title}
-                checked={soFilter.length === 0 || soFilter.includes(so.id)}
-                onChange={() => toggleSO(so.id)}
+                key={pgm.id}
+                label={pgm.title}
+                checked={programmeFilter.length === 0 || programmeFilter.includes(pgm.id)}
+                onChange={() => toggleProgramme(pgm.id)}
               />
             ))}
+          </CollapsibleList>
 
-            {/* ── PROGRAMME (collapsible — 15 items) ───────── */}
-            <CollapsibleList title="Programme">
-              {programmes.map(pgm => (
-                <CheckRow
-                  key={pgm.id}
-                  label={pgm.title}
-                  checked={programmeFilter.length === 0 || programmeFilter.includes(pgm.id)}
-                  onChange={() => toggleProgramme(pgm.id)}
-                />
-              ))}
-            </CollapsibleList>
+          {/* ── CADMID PHASE ──────────────────────────────── */}
+          <SectionTitle>CADMID Phase</SectionTitle>
+          {CADMID_PHASES.map(phase => (
+            <CheckRow
+              key={phase}
+              label={phase}
+              checked={phaseFilter.length === 0 || phaseFilter.includes(phase)}
+              onChange={() => togglePhase(phase)}
+            />
+          ))}
 
-            {/* ── CADMID PHASE ──────────────────────────────── */}
-            <SectionTitle>CADMID Phase</SectionTitle>
-            {CADMID_PHASES.map(phase => (
-              <CheckRow
-                key={phase}
-                label={phase}
-                checked={phaseFilter.length === 0 || phaseFilter.includes(phase)}
-                onChange={() => togglePhase(phase)}
-              />
-            ))}
-
-            {/* ── SUPPLIER NODES ────────────────────────────── */}
-            <SectionTitle>Supplier Nodes</SectionTitle>
-            <div style={{ marginBottom: 6 }}>
-              <ToggleBtn
-                active={activeFilters.showSuppliers}
-                label="Show Supplier nodes"
-                colour="#c0c8d8"
-                onClick={() => setActiveFilters({
-                  showSuppliers: !activeFilters.showSuppliers,
-                  // Clearing supplier filter when hiding all, so state is clean on re-enable
-                  supplierFilter: !activeFilters.showSuppliers ? [] : supplierFilter,
-                })}
-              />
-            </div>
-            {activeFilters.showSuppliers && (
-              <CollapsibleList title="Filter by Supplier">
-                {suppliers.map(sup => {
-                  const supRagColour =
-                    sup.ragOverall === 'GREEN' ? '#00ff88' :
-                    sup.ragOverall === 'RED'   ? '#ff3355' : '#ffaa00'
-                  const typeShort =
-                    sup.type === 'Prime Contractor'    ? 'Prime' :
+          {/* ── SUPPLIER NODES ────────────────────────────── */}
+          <SectionTitle>Supplier Nodes</SectionTitle>
+          <div style={{ marginBottom: 6 }}>
+            <ToggleBtn
+              active={activeFilters.showSuppliers}
+              label="Show Supplier nodes"
+              colour="#c0c8d8"
+              onClick={() => setActiveFilters({
+                showSuppliers: !activeFilters.showSuppliers,
+                // Clearing supplier filter when hiding all, so state is clean on re-enable
+                supplierFilter: !activeFilters.showSuppliers ? [] : supplierFilter,
+              })}
+            />
+          </div>
+          {activeFilters.showSuppliers && (
+            <CollapsibleList title="Filter by Supplier">
+              {suppliers.map(sup => {
+                const supRagColour =
+                  sup.ragOverall === 'GREEN' ? '#00ff88' :
+                    sup.ragOverall === 'RED' ? '#ff3355' : '#ffaa00'
+                const typeShort =
+                  sup.type === 'Prime Contractor' ? 'Prime' :
                     sup.type === 'Specialist Contractor' ? 'Specialist' : 'SME'
-                  return (
-                    <CheckRow
-                      key={sup.id}
-                      label={`${sup.name} · ${typeShort}`}
-                      colour={supRagColour}
-                      checked={supplierFilter.length === 0 || supplierFilter.includes(sup.id)}
-                      onChange={() => toggleSupplier(sup.id)}
-                    />
-                  )
-                })}
-              </CollapsibleList>
-            )}
+                return (
+                  <CheckRow
+                    key={sup.id}
+                    label={`${sup.name} · ${typeShort}`}
+                    colour={supRagColour}
+                    checked={supplierFilter.length === 0 || supplierFilter.includes(sup.id)}
+                    onChange={() => toggleSupplier(sup.id)}
+                  />
+                )
+              })}
+            </CollapsibleList>
+          )}
 
-            {/* ── RADIAL GAUGE ARCS ─────────────────────────── */}
-            <SectionTitle>Radial Gauge Arcs</SectionTitle>
-            {GAUGE_ARC_DEFS.map(({ arc, label, colour }) => (
-              <CheckRow
-                key={arc}
+          {/* ── RADIAL GAUGE ARCS ─────────────────────────── */}
+          <SectionTitle>Radial Gauge Arcs</SectionTitle>
+          {GAUGE_ARC_DEFS.map(({ arc, label, colour }) => (
+            <CheckRow
+              key={arc}
+              label={label}
+              colour={colour}
+              checked={gaugeArcs.has(arc)}
+              onChange={() => toggleGaugeArc(arc)}
+            />
+          ))}
+
+          {/* ── RELATIONSHIP LINES ────────────────────────── */}
+          <SectionTitle>Relationship Lines</SectionTitle>
+          {ALL_EDGE_TYPES.map(type => (
+            <CheckRow
+              key={type}
+              label={EDGE_TYPE_LABELS[type]}
+              colour={EDGE_COLOUR[type]}
+              checked={visibleEdgeTypes.has(type)}
+              onChange={() => toggleEdgeType(type)}
+            />
+          ))}
+
+          {/* ── NODE LABELS ───────────────────────────────── */}
+          <SectionTitle>Node Labels</SectionTitle>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 12 }}>
+            {LABEL_LEVELS.map(({ value, label }) => (
+              <ToggleBtn
+                key={value}
+                active={labelLevel === value}
                 label={label}
-                colour={colour}
-                checked={gaugeArcs.has(arc)}
-                onChange={() => toggleGaugeArc(arc)}
+                colour="#0088ff"
+                onClick={() => setLabelLevel(value)}
               />
             ))}
+          </div>
 
-            {/* ── RELATIONSHIP LINES ────────────────────────── */}
-            <SectionTitle>Relationship Lines</SectionTitle>
-            {ALL_EDGE_TYPES.map(type => (
-              <CheckRow
-                key={type}
-                label={EDGE_TYPE_LABELS[type]}
-                colour={EDGE_COLOUR[type]}
-                checked={visibleEdgeTypes.has(type)}
-                onChange={() => toggleEdgeType(type)}
-              />
-            ))}
-
-            {/* ── NODE LABELS ───────────────────────────────── */}
-            <SectionTitle>Node Labels</SectionTitle>
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              {LABEL_LEVELS.map(({ value, label }) => (
-                <ToggleBtn
-                  key={value}
-                  active={labelLevel === value}
-                  label={label}
-                  colour="#0088ff"
-                  onClick={() => setLabelLevel(value)}
-                />
-              ))}
+          {/* ── REAL SPACE MODE ───────────────────────────── */}
+          <SectionTitle>Scene Mode</SectionTitle>
+          <ToggleBtn
+            active={activeFilters.realSpaceMode}
+            label="Real Space"
+            colour="#44bbff"
+            onClick={() => setActiveFilters({ realSpaceMode: !activeFilters.realSpaceMode })}
+          />
+          {activeFilters.realSpaceMode && (
+            <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.35)', marginTop: 5, lineHeight: 1.5 }}>
+              Nodes orbit their programme suns
             </div>
+          )}
 
-            {/* ── LIVE COUNT ────────────────────────────────── */}
-            <div style={{
-              borderTop: '1px solid rgba(255,255,255,0.08)',
-              marginTop: 12, paddingTop: 10,
-              fontSize: 11, color: 'rgba(255,255,255,0.45)',
-              textAlign: 'center',
-            }}>
-              <span style={{ color: '#00ff88', fontWeight: 700 }}>{visibleCount}</span>
-              {' '}of {nodes.length} projects visible
-            </div>
+          {/* ── LIVE COUNT ────────────────────────────────── */}
+          <div style={{
+            borderTop: '1px solid rgba(255,255,255,0.08)',
+            marginTop: 12, paddingTop: 10,
+            fontSize: 11, color: 'rgba(255,255,255,0.45)',
+            textAlign: 'center',
+          }}>
+            <span style={{ color: '#00ff88', fontWeight: 700 }}>{visibleCount}</span>
+            {' '}of {nodes.length} projects visible
+          </div>
 
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   )
 }

@@ -38,35 +38,35 @@ import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { galaxyGraph } from '../data/assembler'
 import { getSpatialLayout } from '../data/spatialLayout'
-import { budgetToRadius } from './NodeMesh'
 import { ensembleForecast } from '../engine/ensemble'
 import { useGalaxyState } from '../hooks/useGalaxyState'
 import type { GaugeArc } from '../hooks/useGalaxyState'
+import { budgetToRadius, nodePassesFilters, getOrbitalPos } from './SceneUtils'
 
 // ── Tuning ────────────────────────────────────────────────────
 // Ring radii as multiples of node radius (clearly spaced so rings
 // don't visually merge even on small nodes).
-const RING_FACTORS   = [1.40, 1.90, 2.45]  // inner / mid / outer
+const RING_FACTORS = [1.40, 1.90, 2.45]  // inner / mid / outer
 const TICKS_PER_RING = 10
-const TICK_GAP_DEG   = 5.0    // gap between ticks — larger = crisper
-const STROKE_W       = 3.5    // fixed SVG stroke width in px (not fraction)
-const TRACK_W        = 1.5    // backing track stroke width in px
-const BASE_OPACITY   = 0.92
-const HOVER_OPACITY  = 1.00
-const ZOOM_HIDE_PX   = 6      // hide when projected node radius < 6px
-const SVG_PX         = 128    // internal SVG canvas size
+const TICK_GAP_DEG = 5.0    // gap between ticks — larger = crisper
+const STROKE_W = 3.5    // fixed SVG stroke width in px (not fraction)
+const TRACK_W = 1.5    // backing track stroke width in px
+const BASE_OPACITY = 0.92
+const HOVER_OPACITY = 1.00
+const ZOOM_HIDE_PX = 6      // hide when projected node radius < 6px
+const SVG_PX = 128    // internal SVG canvas size
 
-const RING_START  = 135       // bottom-left, clockwise
+const RING_START = 135       // bottom-left, clockwise
 const TOTAL_SWEEP = 270
 
 // ── Colours ───────────────────────────────────────────────────
 const RAG_COL: Record<string, string> = {
   GREEN: '#00ff88',
   AMBER: '#ffcc00',
-  RED:   '#ff3366',
+  RED: '#ff3366',
 }
 // Dark backing track — visible against space background
-const TRACK_COL  = '#1a2030'
+const TRACK_COL = '#1a2030'
 const TRACK_EDGE = '#2a3448'   // slightly lighter ring separator
 
 // ── CPI / SPI band logic ──────────────────────────────────────
@@ -76,7 +76,7 @@ const TRACK_EDGE = '#2a3448'   // slightly lighter ring separator
 //   RED   [0,    0.80) : fill = ceil((v/0.80)    × 10)
 const CPI_GREEN = 0.90
 const CPI_AMBER = 0.80
-const CPI_BAND  = 0.10
+const CPI_BAND = 0.10
 
 function cpiRagFill(value: number): { rag: string; filled: number } {
   const v = Math.max(0, Math.min(1.20, value))
@@ -136,10 +136,10 @@ function fullArcPath(cx: number, cy: number, r: number): string {
 
 // Single tick arc
 function tickPath(cx: number, cy: number, r: number, tickIdx: number): string {
-  const tickSpan  = TOTAL_SWEEP / TICKS_PER_RING
-  const drawn     = tickSpan - TICK_GAP_DEG
-  const startDeg  = RING_START + tickIdx * tickSpan
-  const endDeg    = startDeg + Math.max(1, drawn)
+  const tickSpan = TOTAL_SWEEP / TICKS_PER_RING
+  const drawn = tickSpan - TICK_GAP_DEG
+  const startDeg = RING_START + tickIdx * tickSpan
+  const endDeg = startDeg + Math.max(1, drawn)
   return arcPath(cx, cy, r, startDeg, endDeg)
 }
 
@@ -192,11 +192,11 @@ function GaugeSVG({ cpi, spi, riskVal, showCpi, showSpi, showRisk }: GaugeSVGPro
   // The outer ring ratio (0.44) must match the scaling formula in useFrame.
   // We keep clear space between rings: 0.27 / 0.355 / 0.44 → gaps of ~10px.
   const rInner = SVG_PX * 0.270
-  const rMid   = SVG_PX * 0.355
+  const rMid = SVG_PX * 0.355
   const rOuter = SVG_PX * 0.440
 
-  const { rag: cpiRag,  filled: cpiFilled  } = cpiRagFill(cpi)
-  const { rag: spiRag,  filled: spiFilled  } = cpiRagFill(spi)
+  const { rag: cpiRag, filled: cpiFilled } = cpiRagFill(cpi)
+  const { rag: spiRag, filled: spiFilled } = cpiRagFill(spi)
   const { rag: riskRag, filled: riskFilled } = riskRagFill(riskVal)
 
   return (
@@ -207,50 +207,22 @@ function GaugeSVG({ cpi, spi, riskVal, showCpi, showSpi, showRisk }: GaugeSVGPro
     >
       {/* CPI — inner ring */}
       <Ring cx={cx} cy={cy} r={rInner}
-            filled={cpiFilled}  rag={cpiRag}  enabled={showCpi} />
+        filled={cpiFilled} rag={cpiRag} enabled={showCpi} />
       {/* SPI — middle ring */}
       <Ring cx={cx} cy={cy} r={rMid}
-            filled={spiFilled}  rag={spiRag}  enabled={showSpi} />
+        filled={spiFilled} rag={spiRag} enabled={showSpi} />
       {/* Risk — outer ring */}
       <Ring cx={cx} cy={cy} r={rOuter}
-            filled={riskFilled} rag={riskRag} enabled={showRisk} />
+        filled={riskFilled} rag={riskRag} enabled={showRisk} />
     </svg>
   )
 }
 
-// ── Shared filter logic (exported for NodeMesh, EdgeLines) ────
-export function nodePassesFilters(
-  node: (typeof galaxyGraph.nodes)[0],
-  filters: {
-    ragFilter: string; breachFilter: string; reviewNoteActive: boolean
-    soFilter: string[]; phaseFilter: string[]
-    programmeFilter: string[]; hrLevelFilter: string[]
-  }
-): boolean {
-  const { ragFilter, breachFilter, reviewNoteActive,
-          soFilter, phaseFilter, programmeFilter, hrLevelFilter } = filters
-  const rag = node.project.ragOverall
-  const bc  = node.businessCase
-  if (ragFilter === 'red_only'   && rag !== 'RED')   return false
-  if (ragFilter === 'amber_plus' && rag === 'GREEN')  return false
-  if (breachFilter === 'warning_plus' && bc) {
-    if (bc.breachStatus === 'COMFORTABLE' || bc.breachStatus === 'WATCH') return false
-  }
-  if (reviewNoteActive && bc) {
-    if (bc.reviewNoteStatus !== 'IN_PREPARATION' && bc.reviewNoteStatus !== 'SUBMITTED') return false
-  }
-  if (soFilter.length        > 0 && !soFilter.includes(node.project.strategicObjectiveId)) return false
-  if (phaseFilter.length     > 0 && !phaseFilter.includes(node.project.cadmidPhase))       return false
-  if (programmeFilter.length > 0 && !programmeFilter.includes(node.project.programmeId))   return false
-  if (hrLevelFilter.length   > 0 &&
-      !node.hrPersons.some(p => hrLevelFilter.includes(p.level))) return false
-  return true
-}
 
 // ── Per-node gauge component ──────────────────────────────────
 interface NodeGaugeProps {
-  node:        (typeof galaxyGraph.nodes)[0]
-  pos:         { x: number; y: number; z: number }
+  node: (typeof galaxyGraph.nodes)[0]
+  pos: { x: number; y: number; z: number }
   worldRadius: number
   showCpi: boolean; showSpi: boolean; showRisk: boolean
   cpi: number; spi: number
@@ -259,37 +231,52 @@ interface NodeGaugeProps {
 
 function NodeGauge({ node, pos, worldRadius, showCpi, showSpi, showRisk, cpi, spi }: NodeGaugeProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
+  const groupRef = useRef<THREE.Group>(null)
   const { camera, size } = useThree()
 
-  // Per-instance scratch vectors stored in refs — avoids the module-level
-  // shared-vector race condition where 100 useFrame callbacks all write to
-  // the same THREE.Vector3 objects in the same JS microtask tick, corrupting
-  // each other's intermediate projection results (visible as overlapping /
-  // wildly-scaled gauge rings on specific nodes).
-  const _worldPos = useRef(new THREE.Vector3()).current
+  // Per-instance scratch vectors — avoids module-level shared-vector race condition.
+  // _worldPosNDC: holds the NDC-projected node centre (mutated by .project())
+  // _camRight: camera right vector
+  // _edgeWorld: world-space edge point (node centre + worldRadius right)
+  const _worldPosNDC = useRef(new THREE.Vector3()).current
   const _camRight = useRef(new THREE.Vector3()).current
-  const _edgePos  = useRef(new THREE.Vector3()).current
+  const _edgeWorld = useRef(new THREE.Vector3()).current
 
-  const nodeWorldPos = useMemo(
-    () => new THREE.Vector3(pos.x, pos.y, pos.z),
-    [pos.x, pos.y, pos.z]
-  )
+  // Cached layout for orbital lookups inside useFrame
+  const layoutRef = useRef(getSpatialLayout())
 
   const rVal = riskScore(node)
 
-  useFrame(() => {
+  useFrame(({ clock }) => {
     const el = wrapRef.current
     if (!el) return
 
-    _worldPos.copy(nodeWorldPos).project(camera)
-    const cx = (_worldPos.x *  0.5 + 0.5) * size.width
-    const cy = (_worldPos.y * -0.5 + 0.5) * size.height
+    const { realSpaceMode } = useGalaxyState.getState().activeFilters
+    const t = clock.getElapsedTime()
 
-    camera.getWorldDirection(_edgePos)
-    _camRight.crossVectors(_edgePos, camera.up).normalize()
-    _edgePos.copy(nodeWorldPos).addScaledVector(_camRight, worldRadius).project(camera)
-    const ex = (_edgePos.x *  0.5 + 0.5) * size.width
-    const ey = (_edgePos.y * -0.5 + 0.5) * size.height
+    // ── Compute current world position ───────────────────────
+    let wx = pos.x, wy = pos.y, wz = pos.z
+    if (realSpaceMode) {
+      const pgmPos = layoutRef.current[node.project.programmeId]
+      const newPos = getOrbitalPos(pos, pgmPos, t)
+      wx = newPos.x; wy = newPos.y; wz = newPos.z
+      if (groupRef.current) groupRef.current.position.set(wx, wy, wz)
+    } else {
+      if (groupRef.current) groupRef.current.position.set(wx, wy, wz)
+    }
+
+    // ── Project to screen to compute rendered radius ─────────
+    // 1. Project node centre (world → NDC)
+    _worldPosNDC.set(wx, wy, wz).project(camera)
+    const cx = (_worldPosNDC.x * 0.5 + 0.5) * size.width
+    const cy = (_worldPosNDC.y * -0.5 + 0.5) * size.height
+
+    // 2. Project edge point (node centre + worldRadius along camera right)
+    camera.getWorldDirection(_edgeWorld)
+    _camRight.crossVectors(_edgeWorld, camera.up).normalize()
+    _edgeWorld.set(wx, wy, wz).addScaledVector(_camRight, worldRadius).project(camera)
+    const ex = (_edgeWorld.x * 0.5 + 0.5) * size.width
+    const ey = (_edgeWorld.y * -0.5 + 0.5) * size.height
 
     const projectedRadius = Math.sqrt((ex - cx) ** 2 + (ey - cy) ** 2)
     if (projectedRadius < ZOOM_HIDE_PX) { el.style.display = 'none'; return }
@@ -298,35 +285,36 @@ function NodeGauge({ node, pos, worldRadius, showCpi, showSpi, showRisk, cpi, sp
     // Scale so the outer ring SVG radius (SVG_PX × 0.44) maps to
     // RING_FACTORS[2] × projected node radius on screen.
     const outerTargetPx = projectedRadius * RING_FACTORS[2]
-    const cssScale      = outerTargetPx / (SVG_PX * 0.44)
+    const cssScale = outerTargetPx / (SVG_PX * 0.44)
 
     const { hoveredNodeId } = useGalaxyState.getState()
     const hovered = hoveredNodeId === node.project.id
     const opacity = hovered ? HOVER_OPACITY : BASE_OPACITY
 
-    el.style.width     = `${SVG_PX}px`
-    el.style.height    = `${SVG_PX}px`
-    el.style.opacity   = `${opacity}`
+    el.style.width = `${SVG_PX}px`
+    el.style.height = `${SVG_PX}px`
+    el.style.opacity = `${opacity}`
     el.style.transform = `translate(-50%, -50%) scale(${cssScale})`
   })
 
   return (
-    <Html
-      position={[pos.x, pos.y, pos.z]}
-      style={{ pointerEvents: 'none' }}
-      zIndexRange={[0, 10]}
-      occlude={false}
-    >
-      <div
-        ref={wrapRef}
-        style={{ transformOrigin: 'center center', willChange: 'transform, opacity', lineHeight: 0 }}
+    <group ref={groupRef} position={[pos.x, pos.y, pos.z]}>
+      <Html
+        style={{ pointerEvents: 'none' }}
+        zIndexRange={[0, 5]}
+        occlude={false}
       >
-        <GaugeSVG
-          cpi={cpi} spi={spi} riskVal={rVal}
-          showCpi={showCpi} showSpi={showSpi} showRisk={showRisk}
-        />
-      </div>
-    </Html>
+        <div
+          ref={wrapRef}
+          style={{ transformOrigin: 'center center', willChange: 'transform, opacity', lineHeight: 0 }}
+        >
+          <GaugeSVG
+            cpi={cpi} spi={spi} riskVal={rVal}
+            showCpi={showCpi} showSpi={showSpi} showRisk={showRisk}
+          />
+        </div>
+      </Html>
+    </group>
   )
 }
 
@@ -337,16 +325,16 @@ function NodeGauge({ node, pos, worldRadius, showCpi, showSpi, showRisk, cpi, sp
 //   future  → use ensemble forecast at selected percentile
 //             (p50 / p80 / p90 based on TimelineSlider percentile toggle)
 export default function RadialGauges() {
-  const layout = getSpatialLayout()
-  const nodes  = galaxyGraph.nodes
+  const layout = useMemo(() => getSpatialLayout(), [])
+  const nodes = galaxyGraph.nodes
 
   const { activeFilters, viewMode, currentMonth, percentile } = useGalaxyState()
   const { ragFilter, breachFilter, reviewNoteActive,
-          soFilter, phaseFilter, programmeFilter, hrLevelFilter,
-          gaugeArcs } = activeFilters
+    soFilter, phaseFilter, programmeFilter, hrLevelFilter,
+    gaugeArcs } = activeFilters
 
-  const showCpi  = gaugeArcs.has('cpi'  as GaugeArc)
-  const showSpi  = gaugeArcs.has('spi'  as GaugeArc)
+  const showCpi = gaugeArcs.has('cpi' as GaugeArc)
+  const showSpi = gaugeArcs.has('spi' as GaugeArc)
   const showRisk = gaugeArcs.has('risk' as GaugeArc)
 
   // Note: intentionally no early return when all arcs are disabled.
@@ -380,7 +368,7 @@ export default function RadialGauges() {
           const snap = node.snapshots.find(s => s.month === currentMonth)
           if (snap) {
             const f = snap.ragOverall === 'GREEN' ? 1.04
-                    : snap.ragOverall === 'AMBER'  ? 0.95 : 0.87
+              : snap.ragOverall === 'AMBER' ? 0.95 : 0.87
             cpi = Math.max(0, Math.min(1.2, node.project.cpi * f))
             spi = Math.max(0, Math.min(1.2, node.project.spi * f))
           }
@@ -392,8 +380,8 @@ export default function RadialGauges() {
             const idx = Math.min(monthsAhead - 1, forecast.p50.length - 1)
             // Choose percentile array: p50 is CPI, p80/p90 are downside scenarios
             const cpiSeries = percentile === 80 ? forecast.p80
-                            : percentile === 90 ? forecast.p90
-                            : forecast.p50
+              : percentile === 90 ? forecast.p90
+                : forecast.p50
             // Ensemble models CPI — approximate SPI as slightly more optimistic
             // (SPI typically recovers faster than CPI in defence projects)
             const forecastCpi = Math.max(0, cpiSeries[idx])

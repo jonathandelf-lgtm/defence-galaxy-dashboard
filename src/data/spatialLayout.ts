@@ -10,14 +10,15 @@ import { galaxyGraph } from './assembler'
 export interface Vec3 { x: number; y: number; z: number }
 
 // ── Strategic Objective sector centres ──────────────────────
-// Fixed positions in [-500, +500] 3D space
+// PHASE 3 SYMMETRY: Hexagonal distribution (Radius 2500)
+// Adjusted based on feedback: Pins Objectives closer together to reduce travel time.
 const SO_CENTRES: Record<string, Vec3> = {
-  'SO-001': { x: -320, y:   80, z: -180 },  // Air Superiority
-  'SO-002': { x:  280, y: -120, z:  240 },  // Naval Fleet
-  'SO-003': { x: -180, y: -280, z:  120 },  // Cyber & Info Warfare
-  'SO-004': { x:  180, y:  200, z: -300 },  // Land Warfare
-  'SO-005': { x:  320, y:  320, z:  200 },  // Space & ISR
-  'SO-006': { x: -100, y:  -80, z:  320 },  // Enablers
+  'SO-001': { x: 2500, y: 0, z: 0 },
+  'SO-002': { x: 1250, y: 0, z: 2165 },
+  'SO-003': { x: -1250, y: 0, z: 2165 },
+  'SO-004': { x: -2500, y: 0, z: 0 },
+  'SO-005': { x: -1250, y: 0, z: -2165 },
+  'SO-006': { x: 1250, y: 0, z: -2165 },
 }
 
 /**
@@ -32,11 +33,27 @@ function distributeAroundCentre(
   const positions: Vec3[] = []
   for (let i = 0; i < count; i++) {
     const theta = (i / count) * 2 * Math.PI
-    const phi = Math.acos(1 - (2 * (i + 0.5)) / Math.max(count, 1))
     positions.push({
-      x: centre.x + radius * Math.sin(phi) * Math.cos(theta),
-      y: centre.y + radius * Math.cos(phi),
-      z: centre.z + radius * Math.sin(phi) * Math.sin(theta),
+      x: centre.x + radius * Math.cos(theta),
+      y: centre.y, // Maintain horizontal plane
+      z: centre.z + radius * Math.sin(theta),
+    })
+  }
+  return positions
+}
+
+/**
+ * Distribute N sub-regions evenly on a 2D circular orbit around a centre point.
+ * Projects are placed on the XZ plane (horizontal).
+ */
+function distributeOrbital(centre: Vec3, count: number, radius: number): Vec3[] {
+  const positions: Vec3[] = []
+  for (let i = 0; i < count; i++) {
+    const theta = (i / count) * 2 * Math.PI
+    positions.push({
+      x: centre.x + radius * Math.cos(theta),
+      y: centre.y, // Maintain same horizontal plane as centre
+      z: centre.z + radius * Math.sin(theta),
     })
   }
   return positions
@@ -66,7 +83,8 @@ function fibonacciSphere(centre: Vec3, count: number, radius: number): Vec3[] {
 let _layout: Record<string, Vec3> | null = null
 
 export function getSpatialLayout(): Record<string, Vec3> {
-  if (_layout) return _layout
+  if (_layout) return _layout;
+  console.log('--- EXECUTING PHASE 3 LAYOUT (1000+ RADIUS) ---')
 
   const layout: Record<string, Vec3> = {}
   const { nodes, programmes, strategicObjectives } = galaxyGraph
@@ -89,7 +107,8 @@ export function getSpatialLayout(): Record<string, Vec3> {
   for (const so of strategicObjectives) {
     const soCentre = SO_CENTRES[so.id] ?? { x: 0, y: 0, z: 0 }
     const pgms = programmesBySO.get(so.id) ?? []
-    const centres = distributeAroundCentre(soCentre, pgms.length, 120)
+    // BALANCED RADIUS: Spread programmes at 800 units based on user feedback
+    const centres = distributeAroundCentre(soCentre, pgms.length, 800)
     pgms.forEach((pgm, i) => {
       const pos = centres[i] ?? soCentre
       layout[pgm.id] = pos
@@ -108,9 +127,15 @@ export function getSpatialLayout(): Record<string, Vec3> {
 
   for (const [pgmId, pgmNodes] of projectsByProgramme) {
     const centre = programmeCentres[pgmId] ?? { x: 0, y: 0, z: 0 }
-    const positions = fibonacciSphere(centre, pgmNodes.length, 50)
+    // MULTI-ORBIT LOGIC: Each project gets its own unique radius for concentric orbits
     pgmNodes.forEach((node, i) => {
-      layout[node.project.id] = positions[i] ?? centre
+      const radius = 80 + i * 30 // Unique radius per project
+      const theta = (i / pgmNodes.length) * 2 * Math.PI
+      layout[node.project.id] = {
+        x: centre.x + radius * Math.cos(theta),
+        y: centre.y,
+        z: centre.z + radius * Math.sin(theta),
+      }
     })
   }
 

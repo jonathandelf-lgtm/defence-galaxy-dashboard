@@ -14,12 +14,12 @@ const PANEL_WIDTH = 380
 
 function ragColour(rag: RAGStatus | string): string {
   if (rag === 'GREEN') return '#00ff88'
-  if (rag === 'RED')   return '#ff3355'
+  if (rag === 'RED') return '#ff3355'
   return '#ffaa00'
 }
 
 function riskColour(risk: string): string {
-  if (risk === 'LOW')  return '#00ff88'
+  if (risk === 'LOW') return '#00ff88'
   if (risk === 'HIGH') return '#ff3355'
   return '#ffaa00'
 }
@@ -95,7 +95,7 @@ export default function SupplierDetailPanel() {
 
   // Linked project nodes
   const linkedNodes = galaxyGraph.nodes.filter(n => n.project.supplierId === sup.id)
-  const ragColMain  = ragColour(sup.ragOverall)
+  const ragColMain = ragColour(sup.ragOverall)
 
   const perf = sup.performance
 
@@ -111,7 +111,7 @@ export default function SupplierDetailPanel() {
         width: PANEL_WIDTH, height: '100vh',
         background: 'rgba(4,7,14,0.97)',
         borderLeft: `1px solid ${ragColMain}55`,
-        overflowY: 'auto', zIndex: 200,
+        overflowY: 'auto', zIndex: 3000,
         fontFamily: 'monospace',
         padding: '20px 20px 40px',
         boxSizing: 'border-box',
@@ -159,9 +159,9 @@ export default function SupplierDetailPanel() {
           </div>
         </div>
       </div>
-      <MetricRow label="Revenue Growth"   value={`+${sup.revenueGrowth.toFixed(1)}`} unit="%" colour="#88ccaa" />
+      <MetricRow label="Revenue Growth" value={`+${sup.revenueGrowth.toFixed(1)}`} unit="%" colour="#88ccaa" />
       <MetricRow label="Operating Margin" value={sup.operatingMargin.toFixed(1)} unit="%" colour="#88ccaa" />
-      <MetricRow label="Debt / Equity"    value={sup.debtToEquity.toFixed(2)}
+      <MetricRow label="Debt / Equity" value={sup.debtToEquity.toFixed(2)}
         colour={sup.debtToEquity > 1.5 ? '#ff3366' : sup.debtToEquity > 0.8 ? '#ffcc00' : '#00ff88'}
       />
 
@@ -183,7 +183,7 @@ export default function SupplierDetailPanel() {
       <MetricRow label="Quality Score" value={perf.qualityScore.toFixed(1)} unit="%"
         colour={perf.qualityScore >= 85 ? '#00ff88' : perf.qualityScore >= 70 ? '#ffcc00' : '#ff3366'}
       />
-      <MetricRow label="Defect Rate"   value={perf.defectRate.toFixed(1)} unit="%"
+      <MetricRow label="Defect Rate" value={perf.defectRate.toFixed(1)} unit="%"
         colour={perf.defectRate <= 3 ? '#00ff88' : perf.defectRate <= 7 ? '#ffcc00' : '#ff3366'}
       />
       <MetricRow label="Responsiveness" value={perf.responsiveness.toFixed(1)} unit="%"

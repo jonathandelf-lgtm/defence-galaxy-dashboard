@@ -18,7 +18,7 @@ import * as THREE from 'three'
 import { galaxyGraph } from '../data/assembler'
 import { getSpatialLayout } from '../data/spatialLayout'
 import { useGalaxyState } from '../hooks/useGalaxyState'
-import { nodePassesFilters } from './RadialGauge'
+import { nodePassesFilters } from './SceneUtils'
 import type { Supplier } from '../data/types'
 
 // Shared geometry
@@ -28,13 +28,13 @@ const OCT_GEO = new THREE.OctahedronGeometry(1, 0)
 const RAG_DIM: Record<string, string> = {
   GREEN: '#005533',
   AMBER: '#554400',
-  RED:   '#550022',
+  RED: '#550022',
 }
 // Bright on hover/select
 const RAG_BRIGHT: Record<string, string> = {
   GREEN: '#00ff88',
   AMBER: '#ffcc00',
-  RED:   '#ff3366',
+  RED: '#ff3366',
 }
 
 // ── Build supplier positions ──────────────────────────────────
@@ -77,22 +77,23 @@ function buildSupplierLayout(
 
 // ── Per-supplier octahedron ───────────────────────────────────
 interface SupplierNodeProps {
-  sup:    Supplier
-  pos:    THREE.Vector3
+  sup: Supplier
+  pos: THREE.Vector3
   radius: number
-  onHover:  (id: string | null) => void
-  onClick:  (id: string) => void
+  onHover: (id: string | null) => void
+  onClick: (id: string) => void
+  onDoubleClick: (id: string, pos: THREE.Vector3) => void
 }
 
-function SupplierNode({ sup, pos, radius, onHover, onClick }: SupplierNodeProps) {
-  const matRef  = useRef<THREE.MeshBasicMaterial>(null)
+function SupplierNode({ sup, pos, radius, onHover, onClick, onDoubleClick }: SupplierNodeProps) {
+  const matRef = useRef<THREE.MeshBasicMaterial>(null)
   const meshRef = useRef<THREE.Mesh>(null)
 
   useFrame(({ clock }) => {
     if (!matRef.current || !meshRef.current) return
     const { hoveredNodeId, selectedNodeId } = useGalaxyState.getState()
-    const t          = clock.getElapsedTime()
-    const isHovered  = hoveredNodeId  === sup.id
+    const t = clock.getElapsedTime()
+    const isHovered = hoveredNodeId === sup.id
     const isSelected = selectedNodeId === sup.id
 
     // Slow continuous Y-rotation
@@ -102,7 +103,7 @@ function SupplierNode({ sup, pos, radius, onHover, onClick }: SupplierNodeProps)
     // Bright on hover/select, dim otherwise
     const col = (isHovered || isSelected)
       ? (RAG_BRIGHT[sup.ragOverall] ?? RAG_BRIGHT.AMBER)
-      : (RAG_DIM[sup.ragOverall]   ?? RAG_DIM.AMBER)
+      : (RAG_DIM[sup.ragOverall] ?? RAG_DIM.AMBER)
     matRef.current.color.set(col)
   })
 
@@ -113,7 +114,8 @@ function SupplierNode({ sup, pos, radius, onHover, onClick }: SupplierNodeProps)
       position={pos.toArray()}
       onPointerEnter={(e) => { e.stopPropagation(); onHover(sup.id) }}
       onPointerLeave={(e) => { e.stopPropagation(); onHover(null) }}
-      onClick={(e)         => { e.stopPropagation(); onClick(sup.id) }}
+      onClick={(e) => { e.stopPropagation(); onClick(sup.id) }}
+      onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick(sup.id, pos) }}
     >
       <meshBasicMaterial ref={matRef} color={RAG_DIM[sup.ragOverall] ?? RAG_DIM.AMBER} />
     </mesh>
@@ -122,9 +124,9 @@ function SupplierNode({ sup, pos, radius, onHover, onClick }: SupplierNodeProps)
 
 // ── Supplier→Project edge lines ───────────────────────────────
 interface SupplierEdgesProps {
-  supplierLayout:    Record<string, THREE.Vector3>
+  supplierLayout: Record<string, THREE.Vector3>
   visibleProjectIds: Set<string>
-  supplierFilter:    string[]
+  supplierFilter: string[]
 }
 
 function SupplierEdges({ supplierLayout, visibleProjectIds, supplierFilter }: SupplierEdgesProps) {
@@ -178,9 +180,10 @@ function SupplierEdges({ supplierLayout, visibleProjectIds, supplierFilter }: Su
 interface SupplierNodesProps {
   onSupplierHover: (id: string | null) => void
   onSupplierClick: (id: string) => void
+  onSupplierDoubleClick: (id: string, pos: THREE.Vector3) => void
 }
 
-export default function SupplierNodes({ onSupplierHover, onSupplierClick }: SupplierNodesProps) {
+export default function SupplierNodes({ onSupplierHover, onSupplierClick, onSupplierDoubleClick }: SupplierNodesProps) {
   const layout = useMemo(() => getSpatialLayout(), [])
 
   // Build supplier positions once
@@ -206,7 +209,7 @@ export default function SupplierNodes({ onSupplierHover, onSupplierClick }: Supp
     }
     return ids
   }, [ragFilter, breachFilter, reviewNoteActive,
-      soFilter, phaseFilter, programmeFilter, hrLevelFilter])
+    soFilter, phaseFilter, programmeFilter, hrLevelFilter])
 
   // Early return AFTER all hooks
   if (!showSuppliers) return null
@@ -232,6 +235,7 @@ export default function SupplierNodes({ onSupplierHover, onSupplierClick }: Supp
             radius={radius}
             onHover={onSupplierHover}
             onClick={onSupplierClick}
+            onDoubleClick={onSupplierDoubleClick}
           />
         )
       })}

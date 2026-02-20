@@ -13,12 +13,13 @@
 //   business_case     – BREACHED project → all programme siblings
 // ============================================================
 
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { galaxyGraph } from '../data/assembler'
 import { getSpatialLayout } from '../data/spatialLayout'
 import { useGalaxyState } from '../hooks/useGalaxyState'
-import { nodePassesFilters } from './RadialGauge'
+import { nodePassesFilters } from './SceneUtils'
 
 // ── Edge types ────────────────────────────────────────────────
 export type EdgeType =
@@ -28,30 +29,30 @@ export type EdgeType =
   | 'business_case'  // BREACHED projects → programme siblings (red)
 
 export const EDGE_TYPE_LABELS: Record<EdgeType, string> = {
-  supplier:      'Supplier links',
-  programme:     'Programme membership',
-  risk_high:     'High-risk contagion',
+  supplier: 'Supplier links',
+  programme: 'Programme membership',
+  risk_high: 'High-risk contagion',
   business_case: 'Breach escalation',
 }
 
 const EDGE_COLOURS: Record<EdgeType, THREE.Color> = {
-  supplier:      new THREE.Color('#c0c8d8'),
-  programme:     new THREE.Color('#4488cc'),
-  risk_high:     new THREE.Color('#ff6600'),
+  supplier: new THREE.Color('#c0c8d8'),
+  programme: new THREE.Color('#4488cc'),
+  risk_high: new THREE.Color('#ff6600'),
   business_case: new THREE.Color('#ff3355'),
 }
 
 const EDGE_OPACITY: Record<EdgeType, number> = {
-  supplier:      0.35,
-  programme:     0.30,
-  risk_high:     0.50,
+  supplier: 0.35,
+  programme: 0.30,
+  risk_high: 0.50,
   business_case: 0.55,
 }
 
 interface Edge {
-  from:  THREE.Vector3
-  to:    THREE.Vector3
-  type:  EdgeType
+  from: THREE.Vector3
+  to: THREE.Vector3
+  type: EdgeType
   nodeA: string   // project ID — both ends checked for visibility
   nodeB: string
 }
@@ -97,13 +98,13 @@ function buildAllEdges(layout: ReturnType<typeof getSpatialLayout>): Edge[] {
     arr.push(node.project.id)
     programmeGroups.set(pid, arr)
   }
-  for (const [, ids] of programmeGroups) {
-    if (ids.length < 2) continue
-    const anchorVec = getVec(ids[0])
+  for (const [pid, ids] of programmeGroups) {
+    if (ids.length < 1) continue
+    const anchorVec = getVec(pid) // Correct Parent: The Programme itself
     if (!anchorVec) continue
-    for (let i = 1; i < ids.length; i++) {
+    for (let i = 0; i < ids.length; i++) {
       const v = getVec(ids[i])
-      if (v) edges.push({ from: anchorVec, to: v, type: 'programme', nodeA: ids[0], nodeB: ids[i] })
+      if (v) edges.push({ from: anchorVec, to: v, type: 'programme', nodeA: pid, nodeB: ids[i] })
     }
   }
 
@@ -141,7 +142,7 @@ function buildAllEdges(layout: ReturnType<typeof getSpatialLayout>): Edge[] {
     if (!breachedVec) continue
     const siblings = nodes.filter(n =>
       n.project.programmeId === node.project.programmeId &&
-      n.project.id          !== node.project.id
+      n.project.id !== node.project.id
     )
     for (const sib of siblings) {
       const v = getVec(sib.project.id)
@@ -162,13 +163,15 @@ interface EdgeLinesProps {
 }
 
 export default function EdgeLines({ visibleTypes }: EdgeLinesProps) {
-  const layout   = useMemo(() => getSpatialLayout(), [])
+  const lineRefs = useRef<Record<string, THREE.LineSegments>>({})
+  const layout = useMemo(() => getSpatialLayout(), [])
   const allEdges = useMemo(() => buildAllEdges(layout), [layout])
 
   const { activeFilters } = useGalaxyState()
   const {
     ragFilter, breachFilter, reviewNoteActive,
     soFilter, phaseFilter, programmeFilter, hrLevelFilter,
+    realSpaceMode,
   } = activeFilters
 
   // Set of currently visible project IDs
@@ -182,22 +185,70 @@ export default function EdgeLines({ visibleTypes }: EdgeLinesProps) {
         ids.add(node.project.id)
       }
     }
+    // programmes are always visible for the sake of connections
+    for (const pgm of galaxyGraph.programmes) ids.add(pgm.id)
     return ids
   }, [ragFilter, breachFilter, reviewNoteActive,
-      soFilter, phaseFilter, programmeFilter, hrLevelFilter])
+    soFilter, phaseFilter, programmeFilter, hrLevelFilter])
 
   const edgeTypes: EdgeType[] = ['supplier', 'programme', 'risk_high', 'business_case']
 
-  // Rebuild per-type geometry when visible set or edge list changes
+  // Update positions in useFrame if realSpaceMode is active
+  useFrame(({ clock }) => {
+    if (!realSpaceMode) return
+    const t = clock.getElapsedTime()
+
+    edgeTypes.forEach(type => {
+      const mesh = lineRefs.current[type]
+      if (!mesh || !visibleTypes.has(type)) return
+
+      const positions = mesh.geometry.attributes.position.array as Float32Array
+      let idx = 0
+
+      for (const e of allEdges) {
+        if (e.type !== type) continue
+        if (!visibleIds.has(e.nodeA) || !visibleIds.has(e.nodeB)) continue
+
+        // endpoint calculation matches NodeMesh.tsx logic
+        const getMovingPos = (id: string, staticPos: THREE.Vector3) => {
+          const node = galaxyGraph.nodes.find(n => n.project.id === id)
+          if (!node) return staticPos // might be a programme or supplier
+          const pgmPos = layout[node.project.programmeId]
+          if (!pgmPos) return staticPos
+
+          const dx = staticPos.x - pgmPos.x
+          const dz = staticPos.z - pgmPos.z
+          const radiusOrig = Math.sqrt(dx * dx + dz * dz)
+          const angleOrig = Math.atan2(dz, dx)
+          const orbitSpeed = 0.02 + (radiusOrig * 0.0001)
+          const currentAngle = angleOrig + t * orbitSpeed
+
+          return new THREE.Vector3(
+            pgmPos.x + radiusOrig * Math.cos(currentAngle),
+            staticPos.y,
+            pgmPos.z + radiusOrig * Math.sin(currentAngle)
+          )
+        }
+
+        const vFrom = getMovingPos(e.nodeA, e.from)
+        const vTo = getMovingPos(e.nodeB, e.to)
+
+        positions[idx++] = vFrom.x; positions[idx++] = vFrom.y; positions[idx++] = vFrom.z
+        positions[idx++] = vTo.x; positions[idx++] = vTo.y; positions[idx++] = vTo.z
+      }
+      mesh.geometry.attributes.position.needsUpdate = true
+    })
+  })
+
+  // Static geometries as base
   const lineGroups = useMemo(() => {
     return edgeTypes.map(type => {
       const positions: number[] = []
       for (const e of allEdges) {
         if (e.type !== type) continue
-        // Both project endpoints must be visible
         if (!visibleIds.has(e.nodeA) || !visibleIds.has(e.nodeB)) continue
         positions.push(e.from.x, e.from.y, e.from.z)
-        positions.push(e.to.x,   e.to.y,   e.to.z)
+        positions.push(e.to.x, e.to.y, e.to.z)
       }
       const geo = new THREE.BufferGeometry()
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -205,22 +256,28 @@ export default function EdgeLines({ visibleTypes }: EdgeLinesProps) {
         type,
         geo,
         mat: new THREE.LineBasicMaterial({
-          color:       EDGE_COLOURS[type],
+          color: EDGE_COLOURS[type],
           transparent: true,
-          opacity:     EDGE_OPACITY[type],
-          depthWrite:  false,
-          linewidth:   1,
+          opacity: EDGE_OPACITY[type],
+          depthWrite: false,
+          linewidth: 1,
         }),
       }
     })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allEdges, visibleIds])
 
   return (
     <>
       {lineGroups.map(({ type, geo, mat }) =>
         visibleTypes.has(type) ? (
-          <lineSegments key={type} geometry={geo} material={mat} frustumCulled={false} />
+          <lineSegments
+            key={type}
+            ref={el => { if (el) lineRefs.current[type] = el }}
+            geometry={geo}
+            material={mat}
+            frustumCulled={false}
+          />
         ) : null
       )}
     </>

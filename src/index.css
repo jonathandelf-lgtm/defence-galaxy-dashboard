@@ -11,4 +11,5 @@ html, body, #root {
   background: #05080f;
   font-family: 'Segoe UI', system-ui, sans-serif;
   color: #e0e8f0;
+  isolation: isolate;
 }
